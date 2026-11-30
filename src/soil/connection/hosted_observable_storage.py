@@ -50,11 +50,11 @@ class HostedObservableStorage(Storage, MessageReceiver):
                 observable,
                 connection,
             )
-        except (CancelledError, KeyboardInterrupt):
+        except (CancelledError, KeyboardInterrupt): # noqa: TRY203
             # Re-raise cancellation and keyboard interrupts
             # await _observable.shutdown()
             raise
-        except Exception:
+        except Exception: # noqa: TRY203
             # Clean up observable if storage creation fails
             # await _observable.shutdown()
             raise
