@@ -1,14 +1,15 @@
 from struct import unpack
+from unicodedata import normalize
 
 from ...data import Path, Sample, SampleTree, Timestamp, Value, ValueType
 from ...messaging import Message, MessageType
 
 
 def decodeMessage(data: bytes) -> Message:
-    if len(data) == 0:
-        return Message()
-    buffer = MessageDecoder(data)
-    return buffer.decode()
+    decoder = MessageDecoder(data)
+    message = decoder.decode()
+    decoder.expectEnd()
+    return message
 
 
 class MessageDecoder:
@@ -21,10 +22,27 @@ class MessageDecoder:
     def decode(self) -> Message:
         firstByte = self.nextByte()
         type = _decodeMessageType(firstByte >> 5)
+        id = self.decodeOptionalId(firstByte, 4)
+        count = self.decodeOptionalInt(firstByte, 3)
+        depth = self.decodeOptionalInt(firstByte, 2)
+        time = self.decodeOptionalTime(firstByte, 1)
+        end = self.decodeOptionalTime(firstByte, 0)
+        path = self.decodePath()
+        data = self.decodeTree() if type == MessageType.DATA else SampleTree.empty()
+        return Message(
+            type = type,
+            path = path,
+            data = data,
+            count = count,
+            depth = depth,
+            time = time,
+            end = end,
+            id = id
+        )
 
-        if type == MessageType.DATA:
-            return self._decodeDataMessage(firstByte)
-        return self.decodeNonDataMessage(type, firstByte)
+    def expectEnd(self) -> None:
+        if self.index != self.total:
+            raise ValueError(f"Unexpected bytes after the end ({self.total - self.index})")
 
     def nextByte(self) -> int:
         if self.index >= self.total:
@@ -41,33 +59,12 @@ class MessageDecoder:
         self.index = newIndex
         return result
 
-    def _decodeDataMessage(self, firstByte: int) -> Message:
-        id = self.decodeOptionalInt(firstByte, 4)
-        count = self.decodeOptionalInt(firstByte, 3)
-        path, data = self.decodeTree().containedTree()
-        return Message(
-            path = path,
-            data = data,
-            count = count,
-            id = id
-        )
-
-    def decodeNonDataMessage(self, type: MessageType, firstByte: int) -> Message:
-        id = self.decodeOptionalInt(firstByte, 4)
-        count = self.decodeOptionalInt(firstByte, 3)
-        depth = self.decodeOptionalInt(firstByte, 2)
-        time = self.decodeOptionalTime(firstByte, 1)
-        end = self.decodeOptionalTime(firstByte, 0)
-        path = self.decodePath()
-        return Message(
-            type = type,
-            path = path,
-            count = count,
-            depth = depth,
-            time = time,
-            end = end,
-            id = id
-        )
+    def decodeOptionalId(self, byte: int, bit: int) -> int | None:
+        """ Decode an id, which is the 64-bit two's complement bit pattern of a signed integer """
+        raw = self.decodeOptionalInt(byte, bit)
+        if raw is None or raw < (1 << 63):
+            return raw
+        return raw - (1 << 64)
 
     def decodeOptionalInt(self, byte: int, bit: int) -> int | None:
         if byte & (1 << bit):
@@ -107,7 +104,15 @@ class MessageDecoder:
 
     def decodeString(self) -> str:
         raw = self.decodeData()
-        return raw.decode()
+        return raw.decode(errors="replace")
+
+    def decodeName(self) -> str:
+        """
+        Decode a path component, child name or map key.
+
+        Names are converted to NFC, so that canonically equivalent names are equal.
+        """
+        return normalize("NFC", self.decodeString())
 
     def decodeData(self) -> bytes:
         length = self.decodeUnsignedInt()
@@ -115,7 +120,7 @@ class MessageDecoder:
 
     def decodePath(self) -> Path:
         count = self.decodeUnsignedInt()
-        components = [self.decodeString() for _ in range(count)]
+        components = [self.decodeName() for _ in range(count)]
         return Path(components)
 
     def decodeList(self) -> list[Value]:
@@ -126,7 +131,7 @@ class MessageDecoder:
         count = self.decodeUnsignedInt()
         entries: dict[str, Value] = dict()
         for _ in range(count):
-            key = self.decodeString()
+            key = self.decodeName()
             entries[key] = self.decodeTypedValue()
         return entries
 
@@ -145,7 +150,7 @@ class MessageDecoder:
         samples = [self.decodeSample() for _ in range(sampleCount)]
         children: dict[str, SampleTree] = dict()
         for _ in range(childCount):
-            name = self.decodeString()
+            name = self.decodeName()
             child = self.decodeTree()
             children[name] = child
         return SampleTree(samples, children)

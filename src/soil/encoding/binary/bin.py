@@ -1,8 +1,9 @@
 from typing import override
 
+from ...data import Value, ValueType
 from ...messaging import Message, MessageEncoding
-from .decode import decodeMessage
-from .encode import encodeMessage
+from .decode import MessageDecoder, decodeMessage
+from .encode import MessageEncoder, encodeMessage
 
 
 class BinaryEncoding(MessageEncoding):
@@ -37,3 +38,31 @@ class BinaryEncoding(MessageEncoding):
                 The decoded message
         """
         return decodeMessage(data)
+
+    # MARK: Value encoding
+
+    def encodeValue(self, value: Value) -> bytes:
+        """ Encode a value including its type, as the type byte followed by the content """
+        encoder = MessageEncoder()
+        encoder.encodeTypedValue(value)
+        return encoder.bytes
+
+    def decodeValue(self, data: bytes) -> Value:
+        """ Decode a value encoded with `encodeValue()` """
+        decoder = MessageDecoder(data)
+        value = decoder.decodeTypedValue()
+        decoder.expectEnd()
+        return value
+
+    def encodeValueContent(self, value: Value) -> bytes:
+        """ Encode only the content of a value, without its type """
+        encoder = MessageEncoder()
+        encoder.encodeValue(value)
+        return encoder.bytes
+
+    def decodeValueContent(self, data: bytes, valueType: ValueType) -> Value:
+        """ Decode the content of a value of the given type """
+        decoder = MessageDecoder(data)
+        value = decoder.decodeValue(valueType)
+        decoder.expectEnd()
+        return value

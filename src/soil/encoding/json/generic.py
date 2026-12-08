@@ -454,7 +454,7 @@ def _toInt(raw: Any, name: str) -> int:
     raise ValueError(f"{name} ({raw}) must be an integer, not {type(raw)}")
 
 
-def _toDouble(raw: int | float) -> float:
+def _toDouble(raw: float) -> float:
     try:
         return float(raw)
     except OverflowError:

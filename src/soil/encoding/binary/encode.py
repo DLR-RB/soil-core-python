@@ -1,3 +1,4 @@
+from math import inf
 from struct import pack
 
 from ...data import Path, Sample, SampleTree, Timestamp, Value, ValueType
@@ -19,6 +20,11 @@ def encodeMessage(message: Message) -> bytes:
     return MessageEncoder().encode(message)
 
 
+def _sampleOrder(sample: Sample) -> float:
+    """ Sort samples by time, with samples without a timestamp last """
+    return inf if sample.timestamp is None else sample.timestamp.timeIntervalSince1970
+
+
 class MessageEncoder:
 
     def __init__(self) -> None:
@@ -29,42 +35,42 @@ class MessageEncoder:
         return bytes(self.buffer)
 
     def encode(self, message: Message) -> bytes:
+        self.encodeHeader(message)
+        self.encodePath(message.path)
         if message.type == MessageType.DATA:
-            self.encodeDataMessage(message)
-        else:
-            self.encodeNonDataMessage(message)
+            self.encodeTree(message.data)
         return self.bytes
 
-    def encodeDataMessage(self, message: Message) -> None:
-        self.encodeTypeIdCount(message)
-        self.encodeTopLevelPath(message.path)
-        self.encodeTree(message.data)
-
-    def encodeNonDataMessage(self, message: Message) -> None:
-        self.encodeTypeIdCount(message)
+    def encodeHeader(self, message: Message) -> None:
+        """
+        Encode the header byte and all optional header fields that are set, regardless of the message type.
+        """
+        headerIndex = len(self.buffer)
+        self.buffer.append(encodeMessageType(message.type) << 5)
+        if message.id is not None:
+            self.buffer[headerIndex] |= (1 << 4) # Set the ID indicator bit
+            self.encodeId(message.id)
+        if message.count is not None:
+            self.buffer[headerIndex] |= (1 << 3) # Set the COUNT indicator bit
+            self.encodeUnsignedInt(message.count)
         if message.depth is not None:
-            self.buffer[0] |= (1 << 2) # Set the DEPTH indicator bit
+            self.buffer[headerIndex] |= (1 << 2) # Set the DEPTH indicator bit
             self.encodeUnsignedInt(message.depth)
         if message.time is not None:
-            self.buffer[0] |= (1 << 1) # Set the TIME indicator bit
+            self.buffer[headerIndex] |= (1 << 1) # Set the TIME indicator bit
             self.encodeTime(message.time)
         if message.end is not None:
-            self.buffer[0] |= (1 << 0) # Set the END indicator bit
+            self.buffer[headerIndex] |= (1 << 0) # Set the END indicator bit
             self.encodeTime(message.end)
-        self.encodePath(message.path)
 
-    def encodeTypeIdCount(self, message: Message) -> None:
+    def encodeId(self, value: int) -> None:
         """
-        Encode the message type, request id, and count, which are shared among all message types.
+        Encode an id as a VarInt of its 64-bit two's complement bit pattern.
+
+        Values outside of the 64-bit signed range are clamped to it.
         """
-        firstByte = encodeMessageType(message.type) << 5
-        self.buffer.append(firstByte)
-        if message.id is not None:
-            self.buffer[0] |= (1 << 4) # Set the ID indicator bit
-            self.encodeUnsignedInt(message.id)
-        if message.count is not None:
-            self.buffer[0] |= (1 << 3) # Set the COUNT indicator bit
-            self.encodeUnsignedInt(message.count)
+        value = max(-(1 << 63), min(value, (1 << 63) - 1))
+        self.encodeUnsignedInt(value & 0xFFFFFFFFFFFFFFFF)
 
     def encodeUnsignedInt(self, value: int) -> None:
         """
@@ -102,8 +108,9 @@ class MessageEncoder:
         Encode a signed integer as a ZigZag VarInt.
 
         Positive integers p are encoded as `2 * p` (the even numbers), while negative integers `n` are encoded as `2 * |n| - 1` (the odd numbers).
+        Values outside of the 64-bit signed range are clamped to it.
         """
-        value *= 2
+        value = max(-(1 << 63), min(value, (1 << 63) - 1)) * 2
         if value >= 0:
             self.encodeUnsignedInt(value)
         else:
@@ -135,24 +142,17 @@ class MessageEncoder:
 
     def encodeMap(self, entries: dict[str, Value]) -> None:
         self.encodeUnsignedInt(len(entries))
-        for key, element in entries.items():
+        for key in sorted(entries):
             self.encodeString(key)
-            self.encodeTypedValue(element)
+            self.encodeTypedValue(entries[key])
 
     def encodeTypedValue(self, value: Value) -> None:
         self.buffer.append(encodeValueType(value.type))
         self.encodeValue(value)
 
-    def encodeTopLevelPath(self, path: Path) -> None:
-        """ Encode the top level path like a tree with no samples and only one child each """
-        for component in path:
-            headerByte = (1 << 4) # One child, no samples
-            self.buffer.append(headerByte)
-            self.encodeString(component) # Add the name
-
     def encodeTree(self, tree: SampleTree) -> None:
         headerIndex = len(self.buffer)
-        samples = tree.samples
+        samples = sorted(tree.samples, key=_sampleOrder)
         sampleCount = len(samples)
         children = tree.children
         childCount = len(children)
@@ -169,9 +169,9 @@ class MessageEncoder:
             self.encodeUnsignedInt(sampleCount)
         for sample in samples:
             self.encodeSample(sample)
-        for name, child in children.items():
+        for name in sorted(children):
             self.encodeString(name)
-            self.encodeTree(child)
+            self.encodeTree(children[name])
 
     def encodeSample(self, sample: Sample) -> None:
         value = sample.value

@@ -1,11 +1,11 @@
 from unittest import TestCase
 
-from soil.data import Path, Sample, Timestamp, Value
+from soil.data import Path, Sample, Timestamp, Value, ValueType
 from soil.data.sampletree import SampleTree
 from soil.encoding.binary import BinaryEncoding
 from soil.encoding.binary.decode import MessageDecoder, decodeMessage
 from soil.encoding.binary.encode import MessageEncoder
-from soil.messaging import Message, MessageType
+from soil.messaging import Message
 
 
 class BinaryTests(TestCase):
@@ -192,10 +192,8 @@ class BinaryTests(TestCase):
         self._roundTrip(message)
 
     def testEmptyBinary(self):
-        data = b''
-        decoded = BinaryEncoding().decode(data)
-        expected = Message(type=MessageType.DATA, path=Path())
-        self.assertEqual(decoded, expected)
+        with self.assertRaises(ValueError):
+            BinaryEncoding().decode(b'')
 
     def testPathValueMessage(self):
         message = Message.value(Value(Path.of("a", "b", "c")), Path.of("some", "path"))
@@ -261,3 +259,111 @@ class BinaryTests(TestCase):
     def testRejectsUnknownMessageType(self):
         with self.assertRaises(ValueError):
             decodeMessage(bytes([0b11100000]))
+
+    def testSpecificationExamples(self):
+        def check(message: Message, expected: str):
+            data = bytes.fromhex(expected)
+            self.assertEqual(BinaryEncoding().encode(message), data)
+            self.assertEqual(BinaryEncoding().decode(data), message)
+
+        check(Message.value(Value(42), Path()), "00 00 01 01 54")
+        check(
+            Message.value(Value(1.5), Path.of("a"), Timestamp.fromTimeIntervalSince1970(1700000000.125)),
+            "00 01 01 61 01 82 41 D9 54 FC 40 08 00 00 3F F8 00 00 00 00 00 00",
+        )
+        children = {"a": SampleTree.ofValue(Value(1)), "b": SampleTree.ofValue(Value(None))}
+        check(Message.tree(SampleTree(children=children), Path()), "00 00 20 01 61 01 01 02 01 62 01 00")
+        check(Message.request(Path.of("sensor"), depth=2, id=7), "34 07 02 01 06 73 65 6E 73 6F 72")
+        check(Message.include(Path()), "60 00")
+
+    def testDataMessageWithAllHeaderFields(self):
+        message = Message(
+            path = Path.of("a"),
+            count = 1,
+            depth = 2,
+            time = Timestamp.fromTimeIntervalSince1970(3),
+            end = Timestamp.fromTimeIntervalSince1970(4),
+            id = 5,
+        )
+        self._roundTrip(message)
+
+    def testDataMessageKeepsPath(self):
+        tree = SampleTree(children={"a": SampleTree.ofValue(Value(1))})
+        decoded = self._roundTrip(Message.tree(tree, Path()))
+        self.assertEqual(decoded.path, Path())
+
+    def testDeterministicOrder(self):
+        early = Sample(Value(1), Timestamp.fromTimeIntervalSince1970(1))
+        late = Sample(Value(2), Timestamp.fromTimeIntervalSince1970(2))
+        untimed = Sample(Value(3))
+
+        def encode(samples: list[Sample], names: list[str]) -> bytes:
+            value = Value({name: Value(None) for name in names})
+            children = {name: SampleTree.ofValue(value) for name in names}
+            return BinaryEncoding().encode(Message.tree(SampleTree(samples, children), Path()))
+
+        data = encode([untimed, late, early], ["b", "a"])
+        self.assertEqual(data, encode([early, late, untimed], ["a", "b"]))
+        decoded = BinaryEncoding().decode(data)
+        self.assertEqual(decoded.data.samples, [early, late, untimed])
+        self.assertEqual(list(decoded.data.children), ["a", "b"])
+
+    def testIntegerClamping(self):
+        encoding = BinaryEncoding()
+        for value, expected in [(1 << 63, (1 << 63) - 1), (-(1 << 63) - 1, -(1 << 63)), (1 << 80, (1 << 63) - 1)]:
+            self.assertEqual(encoding.decodeValue(encoding.encodeValue(Value(value))), Value(expected))
+
+    def testValueEncoding(self):
+        encoding = BinaryEncoding()
+        self.assertEqual(encoding.encodeValue(Value(123)), bytes.fromhex("01 F6 01"))
+        self.assertEqual(encoding.encodeValueContent(Value(123)), bytes.fromhex("F6 01"))
+        self.assertEqual(encoding.encodeValueContent(Value(None)), b"")
+        values = [None, 5, 2.5, "a", b"b", Path.of("c"), [Value(1)], {"d": Value(2)}]
+        for value in map(Value, values):
+            self.assertEqual(encoding.decodeValue(encoding.encodeValue(value)), value)
+            self.assertEqual(encoding.decodeValueContent(encoding.encodeValueContent(value), value.type), value)
+        with self.assertRaises(ValueError):
+            encoding.decodeValue(bytes.fromhex("01 02 00"))
+        with self.assertRaises(ValueError):
+            encoding.decodeValueContent(bytes.fromhex("00"), ValueType.NONE)
+
+
+    def testIds(self):
+        encoding = BinaryEncoding()
+        negative = bytes.fromhex("30 FF FF FF FF FF FF FF FF FF 00")
+        self.assertEqual(encoding.encode(Message.request(Path(), id=-1)), negative)
+        self.assertEqual(encoding.decode(negative).id, -1)
+        for id in [0, 7, -2, (1 << 63) - 1, -(1 << 63)]:
+            self._roundTrip(Message.request(Path(), id=id))
+        for id, expected in [(1 << 63, (1 << 63) - 1), (-(1 << 80), -(1 << 63))]:
+            self.assertEqual(encoding.decode(encoding.encode(Message.request(Path(), id=id))).id, expected)
+
+    def testTrailingBytes(self):
+        for data in ["00 00 00 FF", "60 00 FF"]:
+            with self.assertRaises(ValueError):
+                BinaryEncoding().decode(bytes.fromhex(data))
+
+    def testInvalidUtf8(self):
+        decoded = BinaryEncoding().decode(bytes.fromhex("00 01 01 FF 01 03 01 FF"))
+        self.assertEqual(decoded.path, Path.of("\ufffd"))
+        self.assertEqual(decoded.data.samples[0].value, Value("\ufffd"))
+
+    def testEquivalentNames(self):
+        composed, decomposed = "\u00e9", "e\u0301"
+        encoder = MessageEncoder()
+        encoder.buffer.append(0) # Data message without optional fields
+        encoder.encodePath(Path.of(decomposed))
+        encoder.buffer.extend([0x21]) # Two children, one sample
+        encoder.encodeSample(Sample(Value(decomposed)))
+        for name, value in [(composed, 1), (decomposed, 2)]:
+            encoder.encodeString(name)
+            encoder.encodeTree(SampleTree.ofValue(Value(value)))
+        decoded = BinaryEncoding().decode(encoder.bytes)
+        self.assertEqual(decoded.path, Path.of(composed))
+        self.assertEqual(list(decoded.data.children), [composed])
+        self.assertEqual(decoded.data.children[composed].samples, [Sample(Value(2))])
+        # String values are not names, and keep their original representation
+        self.assertEqual(decoded.data.samples[0].value, Value(decomposed))
+
+        entries = bytes.fromhex("07 02 02 C3 A9 01 02 03 65 CC 81 01 04")
+        self.assertEqual(BinaryEncoding().decodeValue(entries), Value({composed: Value(2)}))
