@@ -38,7 +38,7 @@ class CompactJsonEncoding(GenericJsonEncoding):
 
     @override
     def _decodeMessageType(self, raw: Any) -> MessageType:
-        if not isinstance(raw, int):
+        if not isinstance(raw, int) or isinstance(raw, bool):
             raise ValueError(f"Invalid message type '{raw}'")
         match raw:
             case 0: return MessageType.DATA
@@ -62,7 +62,7 @@ class CompactJsonEncoding(GenericJsonEncoding):
             case ValueType.MAP: return 7
 
     def _decodeValueType(self, raw: Any) -> ValueType:
-        if not isinstance(raw, int):
+        if not isinstance(raw, int) or isinstance(raw, bool):
             raise ValueError(f"Invalid value type '{raw}'")
         match raw:
             case 0: return ValueType.NONE

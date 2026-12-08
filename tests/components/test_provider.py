@@ -54,14 +54,14 @@ class TestProvider(unittest.IsolatedAsyncioTestCase):
 
     async def test_sample_returns_first_sample(self):
         tree_with_two_samples = SampleTree(samples=[
-            Sample(Value("oldest")),
-            Sample(Value("newest"))
+            Sample(Value("oldest"), Timestamp.fromTimeIntervalSince1970(1)),
+            Sample(Value("newest"), Timestamp.fromTimeIntervalSince1970(2))
         ])
         provider = MockProvider(return_value=tree_with_two_samples)
         
         sample = await provider.sample(Path.of("x"), Timestamp.current())
         
-        self.assertEqual(sample, Sample(Value("oldest")))
+        self.assertEqual(sample, Sample(Value("oldest"), Timestamp.fromTimeIntervalSince1970(1)))
 
     async def test_sample_returns_none_if_empty(self):
         provider = MockProvider(return_value=SampleTree())

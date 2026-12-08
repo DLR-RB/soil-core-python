@@ -114,7 +114,7 @@ class BinaryTests(TestCase):
 
 
         now = Timestamp.current()
-        data = SampleTree(samples=[Sample(Value(i), now) for i in range(15)])
+        data = SampleTree(samples=[Sample(Value(i), now.adding(i)) for i in range(15)])
         message = Message.tree(data, Path.of("some", "path"))
         self._roundTrip(message)
 
@@ -131,7 +131,7 @@ class BinaryTests(TestCase):
 
         now = Timestamp.current()
         data = SampleTree(
-            samples=[Sample(Value(i), now) for i in range(15)],
+            samples=[Sample(Value(i), now.adding(i)) for i in range(15)],
             children={
                 f"child{i}": SampleTree.ofValue(Value(1000 + i), now) for i in range(15)
             }

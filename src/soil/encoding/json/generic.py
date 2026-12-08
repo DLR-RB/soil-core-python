@@ -1,8 +1,11 @@
+import sys
 from abc import abstractmethod
 from base64 import b64decode, b64encode
 from enum import Enum
 from json import dumps, loads
+from math import isfinite, isinf, isnan
 from typing import Any, override
+from unicodedata import normalize
 
 from ...data import Path, Sample, SampleTree, Timestamp, Value, ValueType
 from ...messaging import Message, MessageEncoding, MessageType
@@ -22,6 +25,10 @@ class JsonKey(Enum):
     SAMPLES = 8
     CHILDREN = 9
     VALUE = 10
+
+
+_NON_FINITE = {"nan": float("nan"), "inf": float("inf"), "-inf": float("-inf")}
+""" The text representations of non-finite doubles """
 
 
 class GenericJsonEncoding(MessageEncoding):
@@ -52,12 +59,32 @@ class GenericJsonEncoding(MessageEncoding):
     @override
     def encode(self, message: Message) -> bytes:
         converted = self._encodeMessage(message)
-        return dumps(converted).encode('utf-8')
+        return dumps(converted, allow_nan=False).encode('utf-8')
 
     @override
     def decode(self, data: bytes) -> Message:
-        raw = loads(data)
-        return self._decodeMessage(raw)
+        return self._decodeMessage(_parse(data))
+
+    # MARK: Value encoding
+
+    def encodeValue(self, value: Value) -> bytes:
+        """ Encode a value including its type, as an array `[type, value]` """
+        return _dumpCompact([self._encodeValueType(value.type), self._encodeValue(value)])
+
+    def decodeValue(self, data: bytes) -> Value:
+        """ Decode a value encoded with `encodeValue()` """
+        raw = _parse(data)
+        if not isinstance(raw, list) or len(raw) != 2: # pyright: ignore[reportUnknownArgumentType]
+            raise ValueError("A tagged value must be an array of type and value")
+        return self._decodeValueWithType(raw[1], raw[0])
+
+    def encodeValueContent(self, value: Value) -> bytes:
+        """ Encode only the content of a value, without its type """
+        return _dumpCompact(self._encodeValue(value))
+
+    def decodeValueContent(self, data: bytes, valueType: ValueType) -> Value:
+        """ Decode the content of a value of the given type """
+        return self._decodeContent(_parse(data), valueType)
 
     # MARK: Encoding
 
@@ -78,7 +105,9 @@ class GenericJsonEncoding(MessageEncoding):
         # There is a possibly invalid message where the `time` is set in addition to data being present
         # We ensure that the timestamp is not written into the message if any samples are provided
         # so that decoding does not fail
-        self._encodeTree(message.data, result, message.time is None)
+        # Data fields are only used in data messages
+        if message.type == MessageType.DATA:
+            self._encodeTree(message.data, result, message.time is None)
 
         if message.count is not None:
             result[self._fieldName(JsonKey.COUNT)] = message.count
@@ -123,14 +152,28 @@ class GenericJsonEncoding(MessageEncoding):
         valueType = value.type
         match valueType:
             case ValueType.INTEGER | ValueType.DATA | ValueType.LIST | ValueType.MAP:
-                container[self._fieldName(JsonKey.VALUE_TYPE)] = self._encodeValueType(valueType)
-            case ValueType.STRING | ValueType.DOUBLE | ValueType.NONE | ValueType.PATH:
-                pass
+                needsType = True
+            case ValueType.DOUBLE:
+                # Non-finite numbers are text, and would otherwise be decoded as strings
+                needsType = not isfinite(value.value) # pyright: ignore[reportArgumentType]
+            case ValueType.STRING | ValueType.NONE | ValueType.PATH:
+                needsType = False
+        if needsType:
+            container[self._fieldName(JsonKey.VALUE_TYPE)] = self._encodeValueType(valueType)
         container[self._fieldName(JsonKey.VALUE)] = self._encodeValue(value)
 
     def _encodeValue(self, value: Value) -> Any:
         inner = value.value
-        if isinstance(inner, bytes):
+        if isinstance(inner, bool):
+            # Booleans are integers in SOIL
+            return int(inner)
+        elif isinstance(inner, float):
+            if isnan(inner):
+                return "nan"
+            if isinf(inner):
+                return "inf" if inner > 0 else "-inf"
+            return inner
+        elif isinstance(inner, bytes):
             return b64encode(inner).decode('ascii')
         elif isinstance(inner, Path):
             # Note: Path must be checked before list, because it is also a list
@@ -146,8 +189,6 @@ class GenericJsonEncoding(MessageEncoding):
             # Flatten nested values to [key, type, value, ...]
             items = []
             for key, element in inner.items():
-                sub: dict[str, Any] = dict()
-                self._encodeValueInContainer(element, sub)
                 items.append(key)
                 items.append(self._encodeValueType(element.type))
                 items.append(self._encodeValue(element))
@@ -166,20 +207,20 @@ class GenericJsonEncoding(MessageEncoding):
         type_msg = self._decodeMessageTypeFromContainer(container)
         path = self._decodePath(container)
 
-        count = self._decodeInt(container, JsonKey.COUNT)
-        depth = self._decodeInt(container, JsonKey.DEPTH)
+        count = self._decodeUnsigned(container, JsonKey.COUNT)
+        depth = self._decodeUnsigned(container, JsonKey.DEPTH)
         id = self._decodeInt(container, JsonKey.ID)
-
-        # Note: If a value is encoded at the top level,
-        # then the timestamp refers to it, and is ignored here
-        time = None
-        if not self._fieldName(JsonKey.VALUE) in container:
-            time = self._decodeTime(container)
-
         end = self._decodeTime(container, JsonKey.END)
 
-        # Data decoding consumes the value/type from the root (if present)
-        data = self._decodeTree(container)
+        # Data fields are ignored in all messages except data messages
+        isData = type_msg == MessageType.DATA
+        data = self._decodeTree(container) if isData else SampleTree()
+
+        # Note: If a sample is encoded at the top level of a data message,
+        # then the timestamp refers to it, and is ignored here
+        time = None
+        if not (isData and self._hasSample(container)):
+            time = self._decodeTime(container)
 
         return Message(type_msg, path, data, count, depth, time, end, id)
 
@@ -195,7 +236,7 @@ class GenericJsonEncoding(MessageEncoding):
             return Path()
         # Note: Single-component paths can be encoded as plain strings
         if isinstance(rawPath, str):
-            return Path([rawPath])
+            return _createPathFromList([rawPath])
         if not isinstance(rawPath, list):
             raise ValueError("Message path must be a list of strings")
         return _createPathFromList(rawPath) # pyright: ignore[reportUnknownArgumentType]
@@ -205,32 +246,39 @@ class GenericJsonEncoding(MessageEncoding):
         raw = container.get(field)
         if raw is None:
             return None
-        if isinstance(raw, bool):
-            raise ValueError(f"Field '{field}' ({raw}) must be an integer, not bool")
-        if not isinstance(raw, int):
-            raise ValueError(f"Field '{field}' ({raw}) must be an integer, not {type(raw)}")
-        return raw
+        return _toInt(raw, f"Field '{field}'")
+
+    def _decodeUnsigned(self, container: dict[str, Any], key: JsonKey) -> int | None:
+        value = self._decodeInt(container, key)
+        return None if value is None else max(value, 0)
 
     def _decodeTime(self, container: dict[str, Any], key: JsonKey = JsonKey.TIME) -> Timestamp | None:
-        raw = container.get(self._fieldName(key))
+        field = self._fieldName(key)
+        raw = container.get(field)
         if raw is None:
             return None
         # Check boolean, since it is a subclass of int
-        if isinstance(raw, float):
-            return Timestamp.fromTimeIntervalSince1970(raw)
-        if isinstance(raw, int):
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+            raise ValueError(f"Field '{field}' ({raw}) must be a number, not {type(raw)}")
+        try:
             return Timestamp.fromTimeIntervalSince1970(float(raw))
-        raise ValueError(f"Field 'time' ({raw}) must be a number, not {type(raw)}")
+        except (OverflowError, OSError, ValueError) as e:
+            raise ValueError(f"Field '{field}' is not a supported timestamp: {e}") from e
+
+    def _hasSample(self, container: dict[str, Any]) -> bool:
+        """ Check if an object contains a sample, which requires a value or a type """
+        return self._fieldName(JsonKey.VALUE) in container or self._fieldName(JsonKey.VALUE_TYPE) in container
 
     def _decodeTree(self, container: dict[str, Any]) -> SampleTree:
         samples = self._decodeSamples(container)
 
-        if self._fieldName(JsonKey.VALUE) in container:
-            samples.append(self._decodeSample(container))
+        # The value of the node counts as its first sample
+        if self._hasSample(container):
+            samples.insert(0, self._decodeSample(container))
 
-        samples.sort()
         children = self._decodeChildren(container)
-        return SampleTree(samples, children)
+        # The sort is stable, so the last sample in the message wins for equal timestamps
+        return SampleTree(sorted(samples), children)
 
     def _decodeChildren(self, container: dict[str, Any]) -> dict[str, SampleTree]:
         field = self._fieldName(JsonKey.CHILDREN)
@@ -246,7 +294,8 @@ class GenericJsonEncoding(MessageEncoding):
                 raise ValueError(f"Field '{field}' must have string keys, not {type(name)}") # pyright: ignore[reportUnknownArgumentType]
             if not isinstance(child, dict):
                 raise ValueError(f"Field '{field}' must have dictionary values, not {type(child)}")  # pyright: ignore[reportUnknownArgumentType]
-            children[name] = self._decodeTree(child) # pyright: ignore[reportUnknownArgumentType]
+            # Equivalent names are the same node, and the last occurrence is used
+            children[_normalizeName(name)] = self._decodeTree(child) # pyright: ignore[reportUnknownArgumentType]
         return children
 
     def _decodeSamples(self, container: dict[str, Any]) -> list[Sample]:
@@ -256,55 +305,57 @@ class GenericJsonEncoding(MessageEncoding):
             return list()
         if not isinstance(raw, list):
             raise ValueError(f"Field '{field}' must be a list, not {type(raw)}")
-        return [self._decodeSampleFromListElement(e) for e in raw] # pyright: ignore[reportUnknownVariableType]
+        samples = [self._decodeSampleFromListElement(e) for e in raw] # pyright: ignore[reportUnknownVariableType]
+        return [sample for sample in samples if sample is not None]
 
-    def _decodeSampleFromListElement(self, element: Any) -> Sample:
+    def _decodeSampleFromListElement(self, element: Any) -> Sample | None:
         if not isinstance(element, dict):
             raise ValueError(f'Sample must be represented as a dictionary, not {type(element)}')
+        if not self._hasSample(element): # pyright: ignore[reportUnknownArgumentType]
+            return None
         return self._decodeSample(element) # pyright: ignore[reportUnknownArgumentType]
 
     def _decodeSample(self, container: dict[str, Any]) -> Sample:
-        value = self._decodeValue(container)
+        value = self._decodeValueFromContainer(container)
         timestamp = self._decodeTime(container)
         return Sample(value, timestamp)
 
-    def _decodeValue(self, container: dict[str, Any]) -> Value:
-        rawType = container.get(self._fieldName(JsonKey.VALUE_TYPE))
+    def _decodeValueFromContainer(self, container: dict[str, Any]) -> Value:
+        typeField = self._fieldName(JsonKey.VALUE_TYPE)
         valueField = self._fieldName(JsonKey.VALUE)
         rawValue = container.get(valueField)
-        if rawType is not None:
-            return self._decodeValueWithType(rawValue, rawType)
+        if typeField in container:
+            # A missing value is only valid for the null type, which is checked here
+            return self._decodeValueWithType(rawValue, container[typeField])
         # Detect the type from the value alone
         if rawValue is None:
             return Value(None)
-        if isinstance(rawValue, (float, str)):
+        if isinstance(rawValue, str):
             return Value(rawValue)
         if isinstance(rawValue, bool):
-            raise ValueError("Value is a boolean")
-        if isinstance(rawValue, int):
-            return Value(float(rawValue))
+            return Value(int(rawValue))
+        if isinstance(rawValue, (int, float)):
+            return Value(_toDouble(rawValue))
         if isinstance(rawValue, list):
             path = _createPathFromList(rawValue) # pyright: ignore[reportUnknownArgumentType]
             return Value(path)
         raise ValueError(f"Field '{valueField}' has unknown type {type(rawValue)}")
 
     def _decodeValueWithType(self, rawValue: Any, rawType: Any) -> Value:
-        valueType = self._decodeValueType(rawType)
+        return self._decodeContent(rawValue, self._decodeValueType(rawType))
+
+    def _decodeContent(self, rawValue: Any, valueType: ValueType) -> Value:
         match valueType:
             case ValueType.INTEGER:
                 if isinstance(rawValue, bool):
-                    raise ValueError("Value type declares integer, but value is a boolean")
-                if not isinstance(rawValue, int):
-                    raise ValueError(f"Value type declares integer, but value is {type(rawValue)}")
-                return Value(rawValue)
+                    return Value(int(rawValue))
+                return Value(_toInt(rawValue, "Integer value"))
             case ValueType.DOUBLE:
-                if isinstance(rawValue, float):
-                    return Value(rawValue)
-                if isinstance(rawValue, bool):
-                    raise ValueError("Value type declares double, but value is a boolean")
-                if isinstance(rawValue, int):
-                    return Value(float(rawValue))
-                raise ValueError(f"Value type declares double, but value is {type(rawValue)}")
+                if isinstance(rawValue, str) and rawValue in _NON_FINITE:
+                    return Value(_NON_FINITE[rawValue])
+                if isinstance(rawValue, bool) or not isinstance(rawValue, (int, float)):
+                    raise ValueError(f"Value type declares double, but value is {type(rawValue)}")
+                return Value(_toDouble(rawValue))
             case ValueType.STRING:
                 if not isinstance(rawValue, str):
                     raise ValueError(f"Value type declares string, but value is {type(rawValue)}")
@@ -319,7 +370,7 @@ class GenericJsonEncoding(MessageEncoding):
                 return Value(rawBytes)
             case ValueType.PATH:
                 if isinstance(rawValue, str):
-                    return Value(Path([rawValue]))
+                    return Value(_createPathFromList([rawValue]))
                 if not isinstance(rawValue, list):
                     raise ValueError(f"Value type declares path, but value is {type(rawValue)}")
                 path = _createPathFromList(rawValue) # pyright: ignore[reportUnknownArgumentType]
@@ -344,7 +395,7 @@ class GenericJsonEncoding(MessageEncoding):
                     k, t, v = rawValue[i], rawValue[i + 1], rawValue[i + 2] # pyright: ignore[reportUnknownVariableType]
                     if not isinstance(k, str):
                         raise ValueError(f"Map keys must be strings, not {type(k)}") # pyright: ignore[reportUnknownArgumentType]
-                    entries[k] = self._decodeValueWithType(v, t)
+                    entries[_normalizeName(k)] = self._decodeValueWithType(v, t)
                 return Value(entries)
             case ValueType.NONE:
                 if rawValue is not None:
@@ -355,4 +406,56 @@ def _createPathFromList(rawValue: list[Any]) -> Path:
     for component in rawValue:
         if not isinstance(component, str):
             raise ValueError("Paths must be a list of strings")
-    return Path(rawValue)
+    return Path(_normalizeName(component) for component in rawValue)
+
+
+def _normalizeName(name: str) -> str:
+    """ Convert a name to NFC, so that canonically equivalent names are equal """
+    return normalize("NFC", name)
+
+
+def _largestInt() -> int:
+    """ The bound for integers that are too large to be parsed """
+    digits = sys.get_int_max_str_digits() or sys.int_info.default_max_str_digits
+    return 10 ** digits - 1
+
+
+def _parseInt(text: str) -> int:
+    try:
+        return int(text)
+    except ValueError:
+        # Python limits the number of digits it converts, so clamp the value
+        return -_largestInt() if text.startswith("-") else _largestInt()
+
+
+def _rejectConstant(text: str) -> float:
+    raise ValueError(f"'{text}' is not valid JSON")
+
+
+def _parse(data: bytes) -> Any:
+    # Only UTF-8 is supported, so don't let `loads` detect other encodings
+    return loads(data.decode("utf-8-sig"), parse_int=_parseInt, parse_constant=_rejectConstant)
+
+
+def _dumpCompact(value: Any) -> bytes:
+    return dumps(value, allow_nan=False, separators=(",", ":")).encode("utf-8")
+
+
+def _toInt(raw: Any, name: str) -> int:
+    """ Convert a JSON number representing a whole number to an integer """
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return raw
+    if isinstance(raw, float):
+        # Numbers like `1e400` are parsed as infinity
+        if isinf(raw):
+            return _largestInt() if raw > 0 else -_largestInt()
+        if raw.is_integer():
+            return int(raw)
+    raise ValueError(f"{name} ({raw}) must be an integer, not {type(raw)}")
+
+
+def _toDouble(raw: int | float) -> float:
+    try:
+        return float(raw)
+    except OverflowError:
+        return float("inf") if raw > 0 else float("-inf")

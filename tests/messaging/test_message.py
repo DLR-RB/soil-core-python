@@ -50,7 +50,8 @@ class TestMessage(unittest.TestCase):
 
     def test_Samples(self):
         path = Path.of("a")
-        samples = [Sample(Value(1)), Sample(Value(2))]
+        samples = [Sample(Value(1), Timestamp.fromTimeIntervalSince1970(1)),
+                   Sample(Value(2), Timestamp.fromTimeIntervalSince1970(2))]
 
         message = Message.samples(samples, path, request=3, totalMessages=5)
 

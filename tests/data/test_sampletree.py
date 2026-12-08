@@ -2,7 +2,8 @@ import unittest
 
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
 
-sample_list = [Sample(Value(1)), Sample(Value(2))]
+sample_list = [Sample(Value(1), Timestamp.fromTimeIntervalSince1970(1)),
+               Sample(Value(2), Timestamp.fromTimeIntervalSince1970(2))]
 children_list = {"chil1": SampleTree(sample_list),
                  "child2": SampleTree([Sample(Value(3))])}
 
@@ -445,8 +446,8 @@ class ConvenienceConstructionTests(unittest.TestCase):
 
     def test_mergeChild_mergesInsteadOfReplacing(self):
         tree = SampleTree()
-        tree.addChildValue("data", 1)
-        tree.mergeChild("data", SampleTree.ofValue(Value(2)))
+        tree.addChildValue("data", 1, Timestamp.fromTimeIntervalSince1970(1))
+        tree.mergeChild("data", SampleTree.ofValue(Value(2), Timestamp.fromTimeIntervalSince1970(2)))
         child = tree.existingChild("data")
         self.assertIsNotNone(child)
         if child is not None:

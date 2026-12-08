@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from soil.components.observable import Observable
 from soil.components.receiver import Receiver
-from soil.data import Path, SampleTree
+from soil.data import Path, SampleTree, Timestamp
 from soil.data.sample import Sample
 from soil.data.value import Value
 
@@ -33,7 +33,7 @@ class Mocker(Observable):
         self._receiver = receiver
 
 
-tree = SampleTree(samples=[Sample(Value(1)), Sample(Value([Value(1)]))], children={"child1": SampleTree([Sample(Value(1))])})
+tree = SampleTree(samples=[Sample(Value(1), Timestamp.fromTimeIntervalSince1970(1)), Sample(Value([Value(1)]))], children={"child1": SampleTree([Sample(Value(1))])})
 
 
 class TestObservable(unittest.IsolatedAsyncioTestCase):

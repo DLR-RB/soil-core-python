@@ -24,13 +24,16 @@ class SampleTree:
         Parameters
         ----------
         samples:
-            The samples at the root node.
+            The samples at the root node. The list is copied, and of several samples
+            with the same timestamp only the last one is kept.
         children:
             The child nodes of the tree, indexed by path component.
 
         Note: Defaults are None, because otherwise the same list or dict would be assigned to all objects.
         """
-        self._samples: list[Sample] = samples if samples is not None else list()
+        self._samples: list[Sample] = list()
+        if samples is not None:
+            self._appendOrReplace(samples)
         self._children: dict[str, SampleTree] = children if children is not None else dict()
 
     @property
@@ -365,16 +368,16 @@ class SampleTree:
         Insert samples into the tree.
         - Parameter samples: The samples to add
         - Parameter path: The path within this tree where the samples are added.
-        - Note: The samples are appended to existing samples without sorting.
+        - Note: Samples with an existing timestamp replace the old sample. Others are appended without sorting.
         """
-        self.findOrCreateNode(path).samples.extend(samples)
+        self.findOrCreateNode(path)._appendOrReplace(samples)
 
     def mergeAtPath(self, tree: SampleTree | SampleTreeConvertible, path: Path) -> None:
         """
         Insert a tree into this tree.
         - Parameter tree: The tree to add
         - Parameter path: The path within this tree where the tree is added.
-        - Note: The samples are appended to existing samples without sorting.
+        - Note: Samples with an existing timestamp replace the old sample. Others are appended without sorting.
         """
         self.findOrCreateNode(path).merge(tree)
 
@@ -382,14 +385,31 @@ class SampleTree:
         """
         Insert a tree into this tree.
         - Parameter tree: The tree to add
-        - Note: The samples are appended to existing samples without sorting.
+        - Note: Samples with an existing timestamp replace the old sample. Others are appended without sorting.
         """
 
         tree = asTree(tree)
-        self.samples.extend(tree.samples)
+        self._appendOrReplace(tree.samples)
         for name, child in tree.children.items():
             node = self.child(name)
             node.merge(child)
+
+    def _appendOrReplace(self, samples: list[Sample]) -> None:
+        """
+        Add samples to this node without sorting.
+
+        A sample replaces an existing one with the same timestamp, keeping its position.
+        All samples without a timestamp count as having the same timestamp.
+        """
+        if not samples:
+            return
+        indices = {sample.timestamp: index for index, sample in enumerate(self.samples)}
+        for sample in samples:
+            index = indices.setdefault(sample.timestamp, len(self.samples))
+            if index == len(self.samples):
+                self.samples.append(sample)
+            else:
+                self.samples[index] = sample
 
     def child(self, name: str) -> SampleTree:
         """
@@ -449,14 +469,19 @@ class SampleTree:
         Insert a single sample into the history at this node.
 
         The sample is inserted at the correct index to keep the array sorted.
+        An existing sample with the same timestamp is replaced.
         - Parameter sample: The sample to insert
         """
         # We assume that most new values will be recent, so check the last value first
-        if len(self.samples) != 0 and self.samples[-1] <= sample:
+        if len(self.samples) == 0 or self.samples[-1] < sample:
             self.samples.append(sample)
+            return
+        # Do a binary search for the first sample which is not older
+        index = partitioningIndex(self.samples, lambda x: not (x < sample))
+        if sample < self.samples[index]:
+            self.samples.insert(index, sample)
         else:
-            # Do a binary search in the sorted array and insert in the right place
-            insertIntoSorted(self.samples, sample)
+            self.samples[index] = sample
 
     # MARK: Retrieval
 
