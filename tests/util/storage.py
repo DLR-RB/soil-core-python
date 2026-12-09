@@ -7,7 +7,7 @@ from soil.storage import InMemoryStorage
 from soil.utils import Actor, synchronized
 
 
-class TestStorage(Actor, Storage):
+class StubStorage(Actor, Storage):
     def __init__(self) -> None:
         Actor.__init__(self)
         self._wrapped = InMemoryStorage()

@@ -15,7 +15,7 @@ from soil.logging import LogLevel, PrintLogger
 from soil.requests import CompletedRequest, Request
 
 
-class TestReceiver(Receiver):
+class StubReceiver(Receiver):
 
     def __init__(self) -> None:
         self.received: tuple[SampleTree, Path] | None = None
@@ -66,7 +66,7 @@ class WebsocketTests(IsolatedAsyncioTestCase):
         toServer = await clientToServer.apply(JsonEncoding(), PrintLogger(level=level))
         toClient = await self.serverToClient.apply(JsonEncoding(), PrintLogger(level=level))
 
-        receiver = TestReceiver()
+        receiver = StubReceiver()
         remoteClient = await RemoteTransmitter.create(toClient)
         await remoteClient.setReceiver(receiver)
 

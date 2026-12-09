@@ -10,7 +10,7 @@ class TestReceiverInterfaceLogic(unittest.TestCase):
 
     def test_receiver_interface_logic(self):
         
-        fake_receiver = MyTestReceiver()
+        fake_receiver = StubReceiver()
 
         ts = Timestamp.current()
         sample = Sample(Value(50), ts)
@@ -26,7 +26,7 @@ class TestReceiverInterfaceLogic(unittest.TestCase):
 
 
     def test_acceptRootTree(self):
-        fake_receiver = MyTestReceiver()
+        fake_receiver = StubReceiver()
 
         ts = Timestamp.current()
         sample = Sample(Value(50), ts)
@@ -39,7 +39,7 @@ class TestReceiverInterfaceLogic(unittest.TestCase):
 
 
     def test_logger(self):
-        fake_receiver = MyTestReceiver()
+        fake_receiver = StubReceiver()
         path = Path.of("app", "logs")
         logger = fake_receiver.loggerAtPath(LogLevel.DEBUG, path)
         logger1 = fake_receiver.logger(LogLevel.INFO, "a", "b")
@@ -49,7 +49,7 @@ class TestReceiverInterfaceLogic(unittest.TestCase):
         
 
 
-class MyTestReceiver(Receiver):
+class StubReceiver(Receiver):
     def __init__(self):
         self.received_data = False
         self.last_received_tree = None

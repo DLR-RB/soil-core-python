@@ -27,9 +27,6 @@ dev = [
 where = ["src"]
 namespaces = true
 
-[tool.pytest.ini_options]
-asyncio_mode = "auto"
-
 [tool.unittest]
 # unittest-specific settings for VS Code and other tools
 start-discovery = true

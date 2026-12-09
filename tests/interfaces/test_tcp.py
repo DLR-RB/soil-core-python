@@ -13,14 +13,14 @@ from soil.messaging import Message, MessageReceiver
 from soil.requests import CompletedRequest, Request
 from soil.storage import ObservingStorage
 
-from ..util import TestStorage
+from ..util import StubStorage
 
 
 class TcpSocketTest(IsolatedAsyncioTestCase):
 
     async def testRemoteStorageWriteRead(self):
         server = TcpSocketServer(port = 0)
-        serverHandler = TestServer()
+        serverHandler = StubServer()
 
         server.onConnection(serverHandler.accept)
 
@@ -92,7 +92,7 @@ class TcpSocketTest(IsolatedAsyncioTestCase):
         logger = printer.loggerAtPath(LogLevel.DEBUG, Path.of())
 
         server = TcpSocketServer(port = 0)
-        serverHandler = TestServer()
+        serverHandler = StubServer()
 
         server.onConnection(serverHandler.accept)
 
@@ -157,10 +157,10 @@ class ReceptionCounter(MessageReceiver):
         return CompletedRequest()
 
 
-class TestServer:
+class StubServer:
 
     def __init__(self):
-        self.storage = TestStorage()
+        self.storage = StubStorage()
 
         self._clients: list[TcpSocketConnection] = []
         self._storages: list[HostedObservableStorage] = []

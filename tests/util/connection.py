@@ -6,19 +6,19 @@ from soil.requests import CompletedRequest, Request
 from soil.utils import Actor, queuedAsync, synchronized
 
 
-class TestConnection(Actor, FrameConnection, FrameReceiver):
+class StubConnection(Actor, FrameConnection, FrameReceiver):
     """
     A test frame connection that forwards transmitted frames directly
     to its peer.
     """
 
     @classmethod
-    async def create(cls) -> tuple["TestConnection", "TestConnection"]:
+    async def create(cls) -> tuple["StubConnection", "StubConnection"]:
         """
         Create a pair of interconnected test connections.
         """
-        one = TestConnection()
-        two = TestConnection()
+        one = StubConnection()
+        two = StubConnection()
 
         await one.setRemote(two)
         await two.setRemote(one)

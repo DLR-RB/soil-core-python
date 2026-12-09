@@ -8,10 +8,10 @@ from soil.encoding.json import JsonEncoding
 from soil.messaging import Message, MessageReceiver
 from soil.utils import Actor, queuedAsync, synchronized
 
-from ..util import SoilAsyncTest, TestConnection
+from ..util import SoilAsyncTest, StubConnection
 
 
-class TestMessageReceiver(Actor, MessageReceiver):
+class StubMessageReceiver(Actor, MessageReceiver):
     """ Test implementation of MessageReceiver that counts received messages. """
 
     def __init__(self):
@@ -28,7 +28,7 @@ class TestMessageReceiver(Actor, MessageReceiver):
         return self._count
 
 
-class TestReceiver(Actor, Receiver):
+class StubReceiver(Actor, Receiver):
     """ Test receiver that stores the last received tree and path. """
 
     def __init__(self):
@@ -81,11 +81,11 @@ class DataMessageSplitterTest(SoilAsyncTest):
             },
         )
 
-        one, two = await TestConnection.create()
+        one, two = await StubConnection.create()
         connection = await one.apply(JsonEncoding())
         receivingConnection = await two.apply(JsonEncoding())
 
-        receiver = TestMessageReceiver()
+        receiver = StubMessageReceiver()
         await receivingConnection.setReceiver(receiver).wait()
 
         splitter = await DataMessageSplitter.create(connection)
@@ -123,7 +123,7 @@ class DataMessageSplitterTest(SoilAsyncTest):
             },
         )
 
-        one, two = await TestConnection.create()
+        one, two = await StubConnection.create()
 
         # Create the connection that sends the batched messages.
         connection = await one.apply(JsonEncoding())
@@ -132,7 +132,7 @@ class DataMessageSplitterTest(SoilAsyncTest):
 
         # Create the receiver that recombines them.
         receivingConnection = await two.apply(JsonEncoding())
-        receiver = TestReceiver()
+        receiver = StubReceiver()
         combiner = await RemoteTransmitter.create(
             receiver=receiver,
             connection=receivingConnection,
@@ -195,7 +195,7 @@ class DataMessageSplitterTest(SoilAsyncTest):
             },
         )
 
-        one, two = await TestConnection.create()
+        one, two = await StubConnection.create()
 
         # Create the connection that sends the batched messages.
         connection = await one.apply(
@@ -209,7 +209,7 @@ class DataMessageSplitterTest(SoilAsyncTest):
             encoding=JsonEncoding()
         )
 
-        receiver = TestReceiver()
+        receiver = StubReceiver()
 
         combiner = await RemoteTransmitter.create(
             receiver=receiver,
