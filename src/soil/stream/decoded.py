@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, override
 
 from ..framing import FrameConnection, FrameDistributor, FrameReceiver, StreamFraming
 from ..logging import Logger
+from ..requests import Request
 from ..utils import Actor, queuedAsync, synchronized
 
 if TYPE_CHECKING:
@@ -171,9 +172,15 @@ class DecodedStream(Actor, FrameConnection, FrameDistributor, StreamReceiver):
         await self.shutdown()
 
     @override
-    @synchronized
-    async def onClose(self, perform: Callable[[], None] | None) -> None:
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
         """
         Register a callback to execute when the connection closes.
         """
+        if self._isClosed:
+            # Shutting down closed the stream, which runs the callback itself.
+            return self._stream.onClose(perform)
+        return self._setOnClose(perform)
+
+    @synchronized
+    async def _setOnClose(self, perform: Callable[[], None] | None) -> None:
         await self._stream.onClose(perform)

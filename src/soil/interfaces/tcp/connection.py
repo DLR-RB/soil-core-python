@@ -14,6 +14,7 @@ from contextlib import suppress
 from typing import override
 
 from ...logging import Logger, NoLogger
+from ...requests import CompletedRequest, Request
 from ...stream import StreamConnection, StreamReceiver
 from ...utils import Actor, ActorClosedError, queuedAsync, synchronized
 
@@ -221,16 +222,28 @@ class TcpSocketConnection(Actor, StreamConnection):
         return self._running and not self._writer.is_closing()
 
     @override
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
+        if self._isClosed:
+            # The actor is shut down, so nothing can be queued. The connection is closed.
+            self._runCallback(perform, "already closed")
+            return CompletedRequest()
+        return self._setOnClose(perform)
+
     @synchronized
-    async def onClose(self, perform: Callable[[], None] | None) -> None:
+    async def _setOnClose(self, perform: Callable[[], None] | None) -> None:
         if not self._running or self._writer.is_closing():
-            if perform is not None:
-                try:
-                    perform()
-                except Exception as exc:
-                    self.log.error(f"onClose callback failed (already closed): {exc}")
+            self._runCallback(perform, "already closed")
             return
         self._onClose = perform
+
+    def _runCallback(self, perform: Callable[[], None] | None, context: str) -> None:
+        """ Run an onClose callback, without letting its failure escape. """
+        if perform is None:
+            return
+        try:
+            perform()
+        except Exception as exc:
+            self.log.error(f"onClose callback failed ({context}): {exc}")
 
     @override
     @synchronized
@@ -254,9 +267,8 @@ class TcpSocketConnection(Actor, StreamConnection):
         except Exception as exc:
             self.log.warning(f"Failed to close socket: {exc}")
 
-        if self._onClose is not None:
-            self._onClose()
-            self._onClose = None
+        perform, self._onClose = self._onClose, None
+        self._runCallback(perform, "close")
 
         current = current_task()
         if (self._readTask is not current and not self._readTask.done()):

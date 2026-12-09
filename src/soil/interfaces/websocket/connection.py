@@ -9,6 +9,7 @@ from soil.framing.receiver import FrameReceiver
 
 from ...framing import FrameConnection
 from ...logging import Logger, OptionalLogger
+from ...requests import CompletedRequest, Request
 from ...utils import Actor, queuedAsync, synchronized
 
 
@@ -130,13 +131,31 @@ class WebSocketConnection(Actor, FrameConnection):
 
     async def _didClose(self):
         self._clientConnection = None
-        if self._onClose is not None:
-            self._onClose()
-            self._onClose = None
+        perform, self._onClose = self._onClose, None
+        self._runCallback(perform, "close")
         await self.shutdown()
         self.log.info("Closed")
 
     @override
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
+        if self._isClosed:
+            # The actor is shut down, so nothing can be queued. The connection is closed.
+            self._runCallback(perform, "already closed")
+            return CompletedRequest()
+        return self._setOnClose(perform)
+
     @synchronized
-    async def onClose(self, perform: Callable[[], None] | None) -> None:
+    async def _setOnClose(self, perform: Callable[[], None] | None) -> None:
+        if self._clientConnection is None:
+            self._runCallback(perform, "already closed")
+            return
         self._onClose = perform
+
+    def _runCallback(self, perform: Callable[[], None] | None, context: str) -> None:
+        """ Run an onClose callback, without letting its failure escape. """
+        if perform is None:
+            return
+        try:
+            perform()
+        except Exception as exc:
+            self.log.error(f"onClose callback failed ({context}): {exc}")

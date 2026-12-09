@@ -5,6 +5,7 @@ from typing import override
 from ..framing.connection import FrameConnection
 from ..framing.receiver import FrameReceiver
 from ..logging import Logger, NoLogger
+from ..requests import Request
 from ..utils.actor import Actor, queuedAsync, synchronized
 from .connection import MessageConnection
 from .encoding import MessageEncoding
@@ -167,6 +168,12 @@ class DecodedConnection(Actor, MessageConnection, FrameReceiver):
         await self.shutdown()
 
     @override
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
+        if self._isClosed:
+            # Shutting down closed the wrapped connection, which runs the callback itself.
+            return self.connection.onClose(perform)
+        return self._setOnClose(perform)
+
     @synchronized
-    async def onClose(self, perform: Callable[[], None] | None):
+    async def _setOnClose(self, perform: Callable[[], None] | None) -> None:
         await self.connection.onClose(perform)

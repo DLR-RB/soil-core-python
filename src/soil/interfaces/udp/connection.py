@@ -1,8 +1,10 @@
 from asyncio import DatagramTransport
 from collections.abc import Callable
+from contextlib import suppress
 from typing import override
 
 from ...framing import FrameConnection, FrameReceiver
+from ...requests import CompletedRequest, Request
 from ...utils import Actor, queuedAsync, synchronized
 
 
@@ -118,9 +120,27 @@ class UdpConnection(Actor, FrameConnection):
         return self._open and not self._transport.is_closing()
 
     @override
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
+        if self._isClosed:
+            # The actor is shut down, so nothing can be queued. The connection is closed.
+            self._runCallback(perform)
+            return CompletedRequest()
+        return self._setOnClose(perform)
+
     @synchronized
-    async def onClose(self, perform: Callable[[], None] | None) -> None:
+    async def _setOnClose(self, perform: Callable[[], None] | None) -> None:
+        if not self._open:
+            self._runCallback(perform)
+            return
         self._closeCallback = perform
+
+    @staticmethod
+    def _runCallback(perform: Callable[[], None] | None) -> None:
+        """ Run an onClose callback, without letting its failure escape. """
+        if perform is None:
+            return
+        with suppress(Exception):
+            perform()
 
     @override
     @synchronized
@@ -130,8 +150,8 @@ class UdpConnection(Actor, FrameConnection):
 
         self._open = False
 
-        if self._closeCallback is not None:
-            self._closeCallback()
+        perform, self._closeCallback = self._closeCallback, None
+        self._runCallback(perform)
 
         await self.shutdown()
         # TODO: Notify UdpSocket that this connection is closed?
