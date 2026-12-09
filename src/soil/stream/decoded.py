@@ -44,6 +44,9 @@ class DecodedStream(Actor, FrameConnection, FrameDistributor, StreamReceiver):
         # Optional logger for encoding/decoding errors.
         self._log = logger
 
+        # Frames received before a receiver was set.
+        self._pendingFrames: list[bytes] = []
+
     @classmethod
     async def create(
         cls,
@@ -89,6 +92,8 @@ class DecodedStream(Actor, FrameConnection, FrameDistributor, StreamReceiver):
 
         receiver = self._receiver
         if receiver is None:
+            # Keep the frames until a receiver is set
+            self._pendingFrames.extend(messages)
             return
 
         for message in messages:
@@ -116,7 +121,8 @@ class DecodedStream(Actor, FrameConnection, FrameDistributor, StreamReceiver):
         except Exception as exc:
             if self._log is not None:
                 self._log.error(f"Failed to encode for stream: {exc}")
-            return
+            # The message is rejected, so the sender must be able to notice
+            raise
 
         await self._stream.send(framed)
 
@@ -135,6 +141,9 @@ class DecodedStream(Actor, FrameConnection, FrameDistributor, StreamReceiver):
             receiver: The receiver of frames produced by this connection.
         """
         self._receiver = receiver
+        if receiver is not None:
+            while self._pendingFrames:
+                receiver.acceptFrame(self._pendingFrames.pop(0))
 
     @override
     @queuedAsync

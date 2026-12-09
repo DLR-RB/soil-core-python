@@ -424,9 +424,10 @@ class InMemoryTests(SoilAsyncTest):
         for sample in values:
             await storage.acceptValue(sample.value, Path.of("a"), sample.timestamp).wait()
 
+        # Without start and end, the samples are returned newest first
         samples = await storage.samples(Path.of("a"))
         self.assertSize(samples, len(values))
-        self.assertEqual(samples, values)
+        self.assertEqual(samples, list(reversed(values)))
 
         shuffled = list(values)
         shuffle(shuffled)
@@ -436,7 +437,7 @@ class InMemoryTests(SoilAsyncTest):
 
         samples = await storage.samples(Path.of("b"))
         self.assertSize(samples, len(values))
-        self.assertEqual(samples, values)
+        self.assertEqual(samples, list(reversed(values)))
 
     async def _databaseWithShuffledValues(self, count: int = 100, path: Path = Path.of("a")) -> tuple[Storage, Timestamp, Path]:
         storage = InMemoryStorage()
@@ -455,7 +456,8 @@ class InMemoryTests(SoilAsyncTest):
 
         samples = await storage.samples(path, start = None, end = None, limit = 10)
         self.assertSize(samples,  10)
-        expected = [Sample(Value(x), start.adding(x)) for x in range(10)]
+        # The limit is applied to the newest samples first
+        expected = [Sample(Value(x), start.adding(x)) for x in reversed(range(90, 100))]
         self.assertEqual(samples, expected)
 
     async def testGetHistoryWithStart(self):

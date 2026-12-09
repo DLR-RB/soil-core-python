@@ -26,13 +26,12 @@ class PrintLogger(Logger):
 
     @override
     def childLogger(self, component: str, level: LogLevel | None = None) -> Logger:
-        logger = PrintLogger(self.path.appending(component), level)
-        logger.setLevel(level)
-        return logger
+        # Without a level, the child uses the level of this logger
+        return PrintLogger(self.path.appending(component), level if level is not None else self._level)
 
     @override
     def log(self, level: LogLevel, message: str, *args: object) -> Request:
         if level >= self._level:
-            msg = message.format(*args)
+            msg = message % args if args else message
             print(f"[{str(level).upper()}][{self.path}] {msg}")
         return CompletedRequest()

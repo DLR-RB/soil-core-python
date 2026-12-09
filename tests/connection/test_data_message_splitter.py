@@ -219,8 +219,13 @@ class DataMessageSplitterTest(SoilAsyncTest):
 
         path = Path.of("xyz")
 
+        # Data that is not a response is split into independent messages (without id and count)
         await splitter.send(Message.tree(tree, path)).wait()
-        self.assertEqual(await receiver.getCount(), 1)
+        self.assertEqual(await receiver.getCount(), 4)
+
+        # The messages of a response are recombined by the receiver
+        await splitter.send(Message.tree(tree, path, request=7, totalMessages=1)).wait()
+        self.assertEqual(await receiver.getCount(), 5)
 
         received = await receiver.getLast()
         self.assertIsNotNone(received)

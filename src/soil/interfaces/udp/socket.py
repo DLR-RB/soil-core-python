@@ -75,7 +75,8 @@ class UdpSocket(DatagramProtocol):
                 raise ValueError("Port is required")
             remote = (host, port)
 
-        if remote not in self._connections:
+        existing = self._connections.get(remote)
+        if existing is None or existing.isClosed:
             if self._transport is None:
                 raise RuntimeError("UDP socket not started")
 
@@ -108,9 +109,13 @@ class UdpSocket(DatagramProtocol):
         if self._closed:
             return
 
+        if len(data) > self._maximumPayloadLength:
+            # Reject datagrams that are too large, instead of processing a truncated frame
+            return
+
         connection = self._connections.get(addr)
 
-        if connection is None:
+        if connection is None or connection.isClosed:
             if self._transport is None:
                 return
 
@@ -127,9 +132,7 @@ class UdpSocket(DatagramProtocol):
                     await listener(connection)
                 create_task(work())
 
-        frame = data[: self._maximumPayloadLength]
-
-        create_task(connection.deliver(frame))
+        create_task(connection.deliver(data))
 
     @override
     def error_received(self, exc: Exception) -> None:

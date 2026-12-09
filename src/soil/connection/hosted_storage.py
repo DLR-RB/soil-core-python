@@ -2,7 +2,7 @@ from collections.abc import Callable
 from typing import override
 
 from ..components import Connection, Storage
-from ..data import Path, SampleTree, Timestamp
+from ..data import Path, Sample, SampleTree, Timestamp
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import Request
 from ..utils import Actor, synchronized
@@ -18,8 +18,13 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
     inserted into the provided storage. Deletion requests are also executed.
     """
 
-    def __init__(self, storage: Storage, connection: MessageConnection):
+    def __init__(self, storage: Storage, connection: MessageConnection, samplesPerMessage: int | None = None):
         Actor.__init__(self)
+        if samplesPerMessage is not None and samplesPerMessage <= 0:
+            raise ValueError("samplesPerMessage must be greater than 0")
+        self._samplesPerMessage = samplesPerMessage
+        """ The maximum number of samples in a response message (None: one message per node) """
+
         self._storage = storage
         """ The storage that is exposed over the connection """
 
@@ -31,6 +36,7 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
         cls,
         storage: Storage,
         connection: MessageConnection,
+        samplesPerMessage: int | None = None,
     ) -> 'HostedStorage':
         """
         Create a hosted storage.
@@ -39,8 +45,11 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
             storage: The storage to expose.
             connection: The connection over which the storage should be
                 accessible.
+            samplesPerMessage: The maximum number of samples in a single response message,
+                to keep messages small enough for the transport layer.
+                By default, all samples of a node are sent in one message.
         """
-        self = cls(storage, connection)
+        self = cls(storage, connection, samplesPerMessage)
 
         # Register to receive messages from the component
         await connection.setReceiver(self)
@@ -66,26 +75,15 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
 
     async def _didReceiveData(self, message: Message) -> None:
         """
-        Process a data message, by checking which request it matches.
+        Store the data of a data message.
+
+        SOIL has no acknowledgements, so the message is never answered
+        (an `id` only identifies a response to a request).
 
         Args:
             message: The received data message.
         """
-        # Note: We know that the message is a data message
-
-        # Schedule the insert
-        request = self._storage.accept(message.data, message.path)
-
-        # Check if the request expects a response
-        if message.id is None:
-            return
-
-        # Wait for the insert to complete and send an acknowledgement
-        # TODO: Dispatch to the background to not block other requests from
-        # being processed?
-        await request
-
-        self._send(Message.acknowledge(message.id, message.path))
+        self._storage.accept(message.data, message.path)
 
     async def _didReceiveRequest(self, message: Message) -> None:
         """
@@ -94,100 +92,82 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
         Args:
             message: The data request.
         """
-        # TODO: Schedule this on another thread to not block other requests in
-        # the meantime?
+        # Negative values are treated as 0
+        count = None if message.count is None else max(0, message.count)
+        depth = None if message.depth is None else max(0, message.depth)
+
         tree = await self._storage.tree(
             message.path,
             message.time,
             message.end,
-            message.depth,
-            message.count,
+            depth,
+            count,
         )
 
-        if message.id is None:
-            self._sendTree(tree, message.path, None, None)
-            return
+        chunks = self._chunks(tree, message.path, count == 0)
 
-        count = tree.numberOfNodesWithSamples
+        if not chunks:
+            # Without data, a single empty message is sent (also without a request id)
+            chunks = [(message.path, [])]
 
-        if count == 0:
-            # Send at least one message if a request id is present
+        for path, samples in chunks:
             self._send(
                 Message.samples(
-                    samples = [],
-                    path = message.path,
+                    samples = samples,
+                    path = path,
                     request = message.id,
-                    totalMessages = 1,
+                    totalMessages = len(chunks),
                 )
             )
-            return
 
-        self._sendTree(tree, message.path, message.id, count)
-
-    def _sendTree(
+    def _chunks(
         self,
         tree: SampleTree,
         path: Path,
-        request: int | None,
-        count: int | None,
-    ) -> None:
+        includeEmptyNodes: bool,
+    ) -> list[tuple[Path, list[Sample]]]:
         """
-        Send the contents of a tree as individual data messages per node.
+        Plan the messages of a response, in the order of the tree.
+
+        Each node with samples results in one message, or in several messages
+        if `samplesPerMessage` is set.
 
         Args:
             tree: The tree to send.
             path: The path of the tree root in the data model.
-            request: The id to include in the response.
-            count: The total number of messages to be indicated in each
-                message.
+            includeEmptyNodes: Also include the nodes without any samples and children
+                (used to discover the structure of the data).
         """
-        if tree.samples:
-            # TODO: Should we send an empty message for existing tree nodes
-            # without a value?
-            # If we change this, then the `count` needs to be adjusted as well.
-            self._send(
-                Message.samples(
-                    tree.samples,
-                    path,
-                    request=request,
-                    totalMessages=count,
-                )
-            )
+        chunks: list[tuple[Path, list[Sample]]] = []
 
-        # Recurse into sub-trees, but keep the total count
-        for childPath, child in tree.children.items():
-            self._sendTree(child, path + [childPath], request, count)
+        samples = tree.samples
+        if samples:
+            size = self._samplesPerMessage or len(samples)
+            for index in range(0, len(samples), size):
+                chunks.append((path, samples[index:index + size]))
+        elif includeEmptyNodes and not tree.children:
+            chunks.append((path, []))
+
+        for name, child in tree.children.items():
+            chunks.extend(self._chunks(child, path + [name], includeEmptyNodes))
+
+        return chunks
 
     async def _didReceiveDeletion(self, message: Message) -> None:
         """
         The central point to process deletion requests received over the
         connection.
 
+        Deletions have no response.
+
         Args:
             message: The deletion request message received over the connection.
-
-        Note:
-            This function waits for the deletion to be completed and then sends
-            an acknowledgement.
         """
-        # Schedule the deletion
-        request = self._storage.delete(
-            message.path,
-            message.time,
-            message.end,
-            message.depth,
-        )
-
-        # Check if the request expects a response
-        if message.id is None:
-            return
-
-        # Wait for the delete to complete
-        # TODO: Dispatch to the background to not block other requests from
-        # being processed?
-        await request
-
-        self._send(Message.acknowledge(message.id, message.path))
+        depth = None if message.depth is None else max(0, message.depth)
+        if message.count is None:
+            self._storage.delete(message.path, message.time, message.end, depth)
+        else:
+            self._storage.delete(message.path, message.time, message.end, depth, max(0, message.count))
 
     # MARK: - Message Receiver
 
@@ -302,6 +282,7 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
         start: Timestamp | None = None,
         end: Timestamp | None = None,
         depth: int | None = None,
+        count: int | None = None,
     ) -> Request:
         """
         Delete data from the storage.
@@ -316,7 +297,9 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
         Returns:
             A request that can be used to wait until completion.
         """
-        return self._storage.delete(path, start, end, depth)
+        if count is None:
+            return self._storage.delete(path, start, end, depth)
+        return self._storage.delete(path, start, end, depth, count)
 
     # MARK: Connection
 

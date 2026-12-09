@@ -1,8 +1,7 @@
-import random
 from collections.abc import Callable
-from typing import Any, override
+from typing import override
 
-from ..data import Path, SampleTree, Timestamp, Value
+from ..data import Path, Sample, SampleTree
 from ..logging import Logger
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import Request
@@ -11,23 +10,25 @@ from ..utils import Actor, synchronized
 
 class MessageSequence:
     """
-    A sequence of messages to transmit that belong to a batch.
+    The messages of a response (or of a single data message), to be split into messages with a single sample.
     """
 
     def __init__(self, request: int | None):
         self.request = request
 
-        # List of (path, value, timestamp)
-        self.messages: list[tuple[Any, Any, Any]] = []
+        #: The path of the first message
+        self.path: Path | None = None
 
-        # Number of messages received
+        #: The (path, sample) pairs to send. Nodes without samples have `None` as sample
+        self.messages: list[tuple[Path, Sample | None]] = []
+
+        #: The number of received messages
         self.received: int = 0
 
-        # Total messages expected
+        #: The total number of messages to expect
         self.total: int = 0
 
     def _update(self, count: int | None) -> None:
-        """Update the expected message count."""
         if count is not None and count > self.total:
             self.total = count
 
@@ -36,17 +37,23 @@ class MessageSequence:
         self.total = max(self.total, self.received)
 
     def add(self, message: Message) -> None:
-        """Add the contents of a message."""
         self._update(message.count)
+        if self.path is None:
+            self.path = message.path
         self._addTree(message.data, message.path)
         self._didReceiveMessage()
 
-    def _addValue(self, path: Path, value: Value, timestamp: Timestamp | None) -> None:
-        self.messages.append((path, value, timestamp))
-
     def _addTree(self, tree: SampleTree, path: Path) -> None:
         for sample in tree.samples:
-            self._addValue(path, sample.value, sample.timestamp)
+            self.messages.append((path, sample))
+
+        # Keep the leaf nodes of responses, even without samples,
+        # since they describe the structure of the data.
+        # The root of a message without any data results in a single empty message instead.
+        isEmptyLeaf = not tree.samples and not tree.children
+        isEmptyResponse = path == self.path and not self.messages
+        if isEmptyLeaf and self.request is not None and not isEmptyResponse:
+            self.messages.append((path, None))
 
         for name, child in tree.children.items():
             self._addTree(child, path + [name])
@@ -57,15 +64,14 @@ class MessageSequence:
 
     def countAndId(self) -> tuple[int | None, int | None]:
         """
-        Compute the outgoing batch count and id.
+        The `count` and `id` for the messages.
+
+        Only responses have an id and a count. Other data messages are independent.
         """
         if self.request is not None:
             return len(self.messages), self.request
 
-        if len(self.messages) <= 1:
-            return None, None
-
-        return len(self.messages), random.randint(0, 0xFFFF)
+        return None, None
 
 
 class DataMessageSplitter(Actor, MessageConnection, MessageReceiver):
@@ -133,11 +139,17 @@ class DataMessageSplitter(Actor, MessageConnection, MessageReceiver):
     async def _sendSequence(self, sequence: MessageSequence):
         count, batch_id = sequence.countAndId()
 
-        for path, value, timestamp in sequence.messages:
-            out = Message.value(
-                value=value,
-                path=path,
-                timestamp=timestamp,
+        if batch_id is not None and not sequence.messages:
+            # A response without data is a single empty message
+            await self._connection.send(
+                Message.samples([], sequence.path or Path(), request=batch_id, totalMessages=1)
+            )
+            return
+
+        for path, sample in sequence.messages:
+            out = Message.samples(
+                [] if sample is None else [sample],
+                path,
                 request=batch_id,
                 totalMessages=count,
             )

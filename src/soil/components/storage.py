@@ -12,7 +12,7 @@ class Storage(Provider, Receiver):
     """
 
     @abstractmethod
-    def delete(self, path: Path = Path(), start: Timestamp | None = None, end: Timestamp | None = None, depth: int | None = None) -> Request:
+    def delete(self, path: Path = Path(), start: Timestamp | None = None, end: Timestamp | None = None, depth: int | None = None, count: int | None = None) -> Request:
         """
         Delete data from the storage.
 
@@ -26,6 +26,9 @@ class Storage(Provider, Receiver):
             The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
         depth: int | None
             The number of levels to include for deletion below the given path
+        count: int | None
+            The maximum number of samples to delete for each node (`None` deletes all matching samples).
+            Samples are selected in the order of a request: newest first without `start`, otherwise oldest first.
 
         Returns
         -------
@@ -33,7 +36,7 @@ class Storage(Provider, Receiver):
             A request that can be used to wait until completion
         """
 
-    def deleteAtRoot(self, start: Timestamp | None = None, end: Timestamp | None = None, depth: int | None = None) -> Request:
+    def deleteAtRoot(self, start: Timestamp | None = None, end: Timestamp | None = None, depth: int | None = None, count: int | None = None) -> Request:
         """
         Delete data from the storage.
 
@@ -51,5 +54,7 @@ class Storage(Provider, Receiver):
         Request
             A request that can be used to wait until completion
         """
-        return self.delete(Path(), start, end, depth)
+        if count is None:
+            return self.delete(Path(), start, end, depth)
+        return self.delete(Path(), start, end, depth, count)
 

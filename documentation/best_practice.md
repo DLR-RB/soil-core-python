@@ -603,7 +603,7 @@ Message.tree(library.toTree(), Path.of("library"))
 # a complete SampleTree, e.g. from a SampleTreeConvertible -> example Library
 
 Message.acknowledge(request=1, path=Path.of("history", "temperature"))
-# an empty data message acknowledging a request
+# an empty data message, the response to a request without data (SOIL has no acknowledgements)
 
 # -- History request --
 Message.request(
@@ -700,7 +700,7 @@ The `Message` class provides factory methods for each message type. Prefer them 
 | `Message.value(value, path)` | Send a single sample |
 | `Message.samples(samples, path)` | Send multiple samples |
 | `Message.tree(tree, path)` | Send a complete `SampleTree` |
-| `Message.acknowledge(request, path)` | Acknowledge a request |
+| `Message.acknowledge(request, path)` | Empty response to a request (not an acknowledgement) |
 | `Message.request(path, ...)` | Query data (read request) |
 | `Message.delete(path, ...)` | Delete data |
 | `Message.include(path, depth)` | Add subscription inclusion rule |

@@ -57,7 +57,7 @@ class SyncByteLengthFraming(Actor, StreamFraming):
         ) + 1
 
         # Ring buffer holding received stream bytes.
-        self._ring = ByteRingBuffer(ringBufferSize)
+        self._ring = ByteRingBuffer(ringBufferSize, overwriteWhenFull=False)
 
     @property
     def bufferedBytes(self) -> int:
@@ -99,54 +99,64 @@ class SyncByteLengthFraming(Actor, StreamFraming):
     @override
     async def processStreamBytes(self, data: bytes) -> list[bytes]:
         """
-        Extract framed messages from binary stream data.
+        Process received bytes, and extract the payloads of all complete frames.
 
-        The decoder first searches for the sync bytes, then reads the
-        following two-byte payload length, and finally extracts the
-        payload.
+        Incomplete frames are kept until the missing bytes arrive.
+        Bytes that can't be part of a frame are discarded.
 
-        Args:
-            data: Newly received stream bytes.
+        Large inputs are processed in parts that fit into the buffer, so that
+        buffered bytes of an incomplete frame are never overwritten.
 
-        Returns:
-            A list of decoded payloads.
+        Parameters
+        ----------
+        data:
+            The bytes received from the stream.
+
+        Returns
+        -------
+        list[bytes]
+            The payloads of the complete frames, in the order received.
         """
-        # TODO:
-        # Write incoming data in chunks that fit into the ring buffer
-        # to avoid overflow when very large inputs are supplied.
-        self._ring.writeContentsOf(data)
-
         messages: list[bytes] = []
+        view = memoryview(bytes(data))
 
-        # TODO:
-        # Introduce explicit decoder state so sync bytes and payload
-        # length do not need to be rediscovered each time new bytes
-        # arrive.
+        while len(view) > 0:
+            # After extracting all frames, the buffer holds less than one frame,
+            # so there is always space for the next part.
+            space = self._ring.capacity - self._ring.count
+            part = view[:space]
+            view = view[len(part):]
+            self._ring.writeContentsOf(part)
+            messages.extend(self._extractFrames())
+
+        return messages
+
+    def _extractFrames(self) -> list[bytes]:
+        """ Extract all complete frames from the buffer """
+        messages: list[bytes] = []
+        syncLength = len(self.syncBytes)
 
         while True:
-            # Need enough bytes for the complete frame header.
-            if self._ring.count < self._headerSize:
-                break
-
             # Find the sync sequence.
             syncOffset = self._ring.findSequence(self.syncBytes)
 
             if syncOffset is None:
-                # No sync sequence exists in the buffer, so discard
-                # everything.
-                self._ring.clear()
+                # No sync sequence exists in the buffer, so discard everything,
+                # except for the bytes at the end that may be the start of the sync sequence
+                self._ring.discard(self._ring.count - self._partialSyncLength())
                 break
 
             # Discard bytes preceding the sync sequence.
             if syncOffset > 0:
                 self._ring.discard(syncOffset)
 
+            # Need enough bytes for the complete frame header.
             if self._ring.count < self._headerSize:
                 break
 
             # Read the payload length.
-            msb = self._ring.peek(len(self.syncBytes))
-            lsb = self._ring.peek(len(self.syncBytes) + 1)
+            msb = self._ring.peek(syncLength)
+            lsb = self._ring.peek(syncLength + 1)
             length = (msb << 8) | lsb
 
             # Invalid length. Discard one byte and continue searching
@@ -163,7 +173,18 @@ class SyncByteLengthFraming(Actor, StreamFraming):
             self._ring.discard(self._headerSize)
 
             # Read the payload.
-            payload = self._ring.read(length)
-            messages.append(payload)
+            messages.append(self._ring.read(length))
 
         return messages
+
+    def _partialSyncLength(self) -> int:
+        """
+        The length of the longest sequence at the end of the buffer
+        that matches the start of the sync bytes (but is not the complete sequence).
+        """
+        longest = min(self._ring.count, len(self.syncBytes) - 1)
+        for length in range(longest, 0, -1):
+            start = self._ring.count - length
+            if all(self._ring.peek(start + i) == self.syncBytes[i] for i in range(length)):
+                return length
+        return 0

@@ -27,6 +27,20 @@ class HostedObservable(MessageReceiver, Receiver):
 
     @classmethod
     async def create(cls, observable: Observable, connection: MessageConnection) -> 'HostedObservable':
+        """
+        Expose an observable over a connection.
+
+        An observable holds a single subscription with a single receiver, and each remote
+        component has its own subscription. Each connection therefore needs its own observable.
+
+        Raises:
+            ValueError: If the observable already has a receiver (e.g. is hosted on another connection).
+        """
+        if await observable.getReceiver() is not None:
+            raise ValueError(
+                "The observable already has a receiver. "
+                "Use a separate observable for each connection, since subscriptions are per remote component."
+            )
         self = cls(observable, connection)
         await connection.setReceiver(self)
         await observable.setReceiver(self)

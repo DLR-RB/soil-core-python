@@ -111,14 +111,30 @@ class ReconnectingConnection(MessageConnection):
 
     # MARK: Reconnection
 
+    async def _isConnectionOpen(self, connection: MessageConnection | None) -> bool:
+        """ Check if a connection is open, treating errors as a closed connection """
+        if connection is None:
+            return False
+        try:
+            return await connection.isOpen()
+        except CancelledError:
+            raise
+        except Exception:
+            return False
+
     async def _keepConnected(self) -> None:
         while True:
-            if self._connection is not None and await self._connection.isOpen():
+            if await self._isConnectionOpen(self._connection):
                 await sleep(self._connectionRetryInterval)
                 continue
-            # Connection is closed
+
             if self._connection is not None:
-                await self._connection.close()
+                try:
+                    await self._connection.close()
+                except CancelledError:
+                    raise
+                except Exception as exc:
+                    self.log.debug(f"Failed to close connection: {exc}")
                 self._connection = None
             try:
                 self._connection = await self.connect()
@@ -135,11 +151,26 @@ class ReconnectingConnection(MessageConnection):
 
     async def _transmitQueuedMessages(self) -> None:
         while True:
-            if self._connection is None or not await self._connection.isOpen():
-                await sleep(self._connectionRetryInterval)
-                continue
             message = await self._transmissionQueue.get()
             try:
-                await self._connection.send(message)
+                # Keep the message until it was handed to a connection
+                while not await self._trySend(message):
+                    await sleep(min(self._connectionRetryInterval, 0.05))
             finally:
                 self._transmissionQueue.task_done()
+
+    async def _trySend(self, message: Message) -> bool:
+        connection = self._connection
+        if not await self._isConnectionOpen(connection) or connection is None:
+            return False
+        try:
+            await connection.send(message)
+        except CancelledError:
+            raise
+        except Exception as exc:
+            self.log.warning(f"Failed to send message: {exc}")
+            # If the connection dropped, then the message is sent again after reconnecting.
+            # Otherwise the message can't be sent (e.g. it can't be encoded), so it is dropped
+            # instead of blocking all following messages.
+            return await self._isConnectionOpen(connection)
+        return True

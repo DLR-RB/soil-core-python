@@ -23,6 +23,7 @@ class WebSocketConnection(Actor, FrameConnection):
 
         self._clientConnection: WsConnection | None = connection
         self._receiver: FrameReceiver | None = receiver
+        self._pendingFrames: list[bytes] = []
         self.log = OptionalLogger(logger)
         self._onClose: Callable[[], None] | None = None
         self._readTask: Task[None] | None = create_task(self._readUntilClosed())
@@ -57,17 +58,21 @@ class WebSocketConnection(Actor, FrameConnection):
             self.log.warning(f"Connection is not open for reading: {self._clientConnection.state}")
             return
         self.log.debug("Starting reading from socket")
+        cancelled = False
         try:
             async for message in self._clientConnection:
                 await self._processFrame(message)
         except ConnectionClosed:
             self.log.info("Read failed, connection to server closed.")
         except CancelledError:
+            # The task is only cancelled while the connection is closing
+            cancelled = True
             raise
         except Exception as e:
             self.log.info(f"Unexpected exception '{type(e)}' during read: {e}")
         finally:
-            await self.close()
+            if not cancelled:
+                await self.close()
 
     async def _processFrame(self, message: bytes | str) -> None:
         if isinstance(message, str):
@@ -79,7 +84,8 @@ class WebSocketConnection(Actor, FrameConnection):
                 return
         self.log.debug(f"Received message with {len(message)} bytes")
         if self._receiver is None:
-            self.log.warning("No receiver for message")
+            # Keep the frame until a receiver is set
+            self._pendingFrames.append(message)
             return
         await self._receiver.acceptFrame(message)
 
@@ -89,6 +95,9 @@ class WebSocketConnection(Actor, FrameConnection):
     @synchronized
     async def setReceiver(self, receiver: FrameReceiver | None) -> None:
         self._receiver = receiver
+        if receiver is not None:
+            while self._pendingFrames:
+                await receiver.acceptFrame(self._pendingFrames.pop(0))
 
     @override
     @queuedAsync
@@ -98,8 +107,7 @@ class WebSocketConnection(Actor, FrameConnection):
     # MARK: Connection
 
     @override
-    @queuedAsync
-    def isOpen(self) -> bool:
+    async def isOpen(self) -> bool:
         if self._clientConnection is None:
             return False
         return self._clientConnection.state == State.OPEN

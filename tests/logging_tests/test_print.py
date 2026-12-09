@@ -71,7 +71,7 @@ class TestPrintLogger(unittest.IsolatedAsyncioTestCase):
     async def test_LogFormatsArguments(self):
         logger = PrintLogger(level=LogLevel.INFO)
 
-        output = captureLog(logger, LogLevel.INFO, "hello {}", "world")
+        output = captureLog(logger, LogLevel.INFO, "hello %s", "world")
 
         self.assertIn("hello world", output)
 

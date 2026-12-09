@@ -79,4 +79,7 @@ class TestNoLogger(unittest.IsolatedAsyncioTestCase):
 
         child = logger.childLogger("sub")
 
-        self.assertEqual(await child.getLevel(), LogLevel.WARNING)
+        # The child starts with the level of the parent, but is independent afterwards
+        self.assertEqual(await child.getLevel(), LogLevel.DEBUG)
+        child.setLevel(LogLevel.ERROR)
+        self.assertEqual(await logger.getLevel(), LogLevel.DEBUG)

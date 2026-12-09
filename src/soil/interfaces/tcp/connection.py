@@ -210,14 +210,15 @@ class TcpSocketConnection(Actor, StreamConnection):
     # MARK: Connection
 
     @override
-    @queuedAsync
-    def isOpen(self) -> bool:
+    async def isOpen(self) -> bool:
         """
         Indicate if the socket is connected and listening for data.
 
+        This also works after the connection was closed and shut down.
+
         :return: True if the socket is connected and listening.
         """
-        return not self._writer.is_closing()
+        return self._running and not self._writer.is_closing()
 
     @override
     @synchronized

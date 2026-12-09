@@ -146,8 +146,9 @@ class RemoteStorage(MessageReceiver, Storage):
         try:
             return await future
         except CancelledError:
-            # Cancel the timeout task if the future is cancelled
-            timeoutTask.cancel()
+            # Cancel the timeout task if the future is cancelled,
+            # and stop tracking the request, so that late responses are dropped
+            self._requests.cancelRequest(requestId)
             raise
 
     # MARK: Message receiver
@@ -253,6 +254,7 @@ class RemoteStorage(MessageReceiver, Storage):
     :param end: The end of the interval to delete (inclusive, defaults to None,
                 meaning to end of time)
     :param depth: The number of levels to include for deletion below the given path
+    :param count: The maximum number of samples to delete for each node (None deletes all matching samples)
     """
     @override
     def delete(
@@ -261,13 +263,14 @@ class RemoteStorage(MessageReceiver, Storage):
         start: Timestamp | None = None,
         end: Timestamp | None = None,
         depth: int | None = None,
+        count: int | None = None,
     ) -> Request:
-        # TODO: Track deletion requests
+        # Deletions have no response
         message = Message.delete(
             path,
             start=start,
             end=end,
             depth=depth,
-            id=None,
+            count=count,
         )
         return self.connection.send(message=message)

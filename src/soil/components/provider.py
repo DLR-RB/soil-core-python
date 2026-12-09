@@ -50,7 +50,7 @@ class Provider(ABC):
         It could be retrieved over a network, from an otherwise slow database, or from other components.
         """
 
-    async def treeAtTime(self, path: Path = Path(), time: Timestamp = Timestamp.current(), depth: int | None = None) -> SampleTree:
+    async def treeAtTime(self, path: Path = Path(), time: Timestamp | None = None, depth: int | None = None) -> SampleTree:
         """
         Get the values of a path at a specific point in time, including sub-paths
 
@@ -69,6 +69,8 @@ class Provider(ABC):
         -------
         The sample containing the current values of the requested sub-tree.
         """
+        if time is None:
+            time = Timestamp.current()
         return await self.tree(path, None, time, depth, 1)
 
     async def samples(self,
@@ -80,11 +82,12 @@ class Provider(ABC):
         """
         Provides the values in a given date range for a path, regardless of the value type.
 
-        The sort order of the result is:
-        - ascending, if `end = nil`
-        - descending, if `end != nil` and `start = nil`
-        - ascending, if `start < end`
-        - descending, if `start > end`
+        The selection and sort order of the result is:
+        - no `start` and no `end`: all samples, descending
+        - `start` only: `start < t`, ascending
+        - `end` only: `t <= end`, descending
+        - `start < end`: `start < t <= end`, ascending
+        - `start > end`: `end <= t < start`, descending
 
         The `limit` is applied in sort order.
 

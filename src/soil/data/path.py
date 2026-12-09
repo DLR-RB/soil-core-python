@@ -1,18 +1,55 @@
 
 
 from collections.abc import Iterable
-from typing import Self, override
+from typing import Self, SupportsIndex, overload, override
+from unicodedata import normalize
+
+
+def normalizeName(name: str) -> str:
+    """
+    Convert a name (path component, child name or map key) to its canonical form.
+
+    Names that are equivalent according to Unicode canonical equivalence
+    have the same canonical form (NFC), so they can be compared directly.
+    """
+    return normalize("NFC", name)
 
 
 class Path(list[str]):
     """
-    A SOIL path (an array of strings) identifying a state, input or output
+    A SOIL path (an array of strings) identifying a state, input or output.
+
+    Components are normalized (NFC), so that equivalent strings are equal.
     """
     def __init__(self, iterable: Iterable[str] | None = None) -> None:
         if iterable is None:
             super().__init__()
         else:
-            super().__init__(iterable)
+            super().__init__(normalizeName(c) for c in iterable)
+
+    @override
+    def append(self, object: str, /) -> None:
+        super().append(normalizeName(object))
+
+    @override
+    def extend(self, iterable: Iterable[str], /) -> None:
+        super().extend(normalizeName(c) for c in iterable)
+
+    @override
+    def insert(self, index: SupportsIndex, object: str, /) -> None:
+        super().insert(index, normalizeName(object))
+
+    @overload
+    def __setitem__(self, key: SupportsIndex, value: str, /) -> None: ...
+    @overload
+    def __setitem__(self, key: slice, value: Iterable[str], /) -> None: ...
+    @override
+    def __setitem__(self, key, value, /) -> None:  # type: ignore
+        if isinstance(key, slice):
+            value = [normalizeName(c) for c in value]
+        else:
+            value = normalizeName(value)
+        super().__setitem__(key, value)
 
     @staticmethod
     def of(*components: str) -> 'Path':
@@ -160,8 +197,8 @@ class Path(list[str]):
     def __radd__(self, other: Iterable[str]) -> 'Path':
         if not isinstance(other, list):
             return NotImplemented
-        return type(self)(other + list(self))
+        return type(self)(list(other) + list(self))
 
     def __iadd__(self, other: Iterable[str]) -> Self:
-        super().__iadd__(other)
+        self.extend(other)
         return self

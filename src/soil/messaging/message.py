@@ -52,9 +52,9 @@ class Message:
     A generic count or limit.
 
     Usage:
-    - Data message: Indicates the total number of messages for
-      the request (if a request id is set)
+    - Data message: Indicates the total number of messages of a response
     - Request message: The maximum number of samples to return
+    - Deletion message: The maximum number of samples to delete
     """
 
     depth: int | None = None
@@ -69,29 +69,29 @@ class Message:
 
     time: Timestamp | None = None
     """
-    The start date.
+    The start date (exclusive).
 
     Usage:
-    - Request message: Used as the start date for the request
+    - Request and deletion message: Used as the start date of the interval
     """
 
     end: Timestamp | None = None
     """
-    The end date used in requests.
+    The end date (inclusive).
 
     Usage:
-    - Request message: Used to indicate the end of a request interval
+    - Request and deletion message: Used as the end of the interval
     """
 
     id: int | None = None
     """
-    The id of the request or subscription.
+    The id of a request.
 
     Usage:
-    - Data message: Identifies the request that this value
-      corresponds to
-    - Request message: An identifier to include in responses
-    - Subscription message: The unique id of the subscription
+    - Data message: Identifies the request that this message is a response to
+    - Request message: An identifier to include in the responses
+
+    Other messages (including data messages that are not responses) have no id.
     """
 
     @classmethod
@@ -102,7 +102,10 @@ class Message:
         timestamp: Timestamp | None = None,
     ) -> 'Message':
         """
-        Create an empty acknowledgement message.
+        Create an empty data message for a request.
+
+        SOIL defines no acknowledgements. The message is the response
+        to a request without data, so it should have a ``count`` of 1.
 
         Parameters
         ----------
@@ -126,6 +129,7 @@ class Message:
             type=MessageType.DATA,
             path=path,
             time=timestamp,
+            count=1,
             id=request,
         )
 
@@ -307,6 +311,7 @@ class Message:
         start: Timestamp | None = None,
         end: Timestamp | None = None,
         depth: int | None = None,
+        count: int | None = None,
         id: int | None = None,
     ) -> 'Message':
         """
@@ -324,8 +329,12 @@ class Message:
             ``None`` indicates the end of time.
         depth:
             Number of levels below the path to delete.
+        count:
+            Maximum number of samples to delete for each node.
+            ``None`` deletes all matching samples.
         id:
-            Optional request identifier.
+            Not used by SOIL, since deletions have no response.
+            Only kept for encodings that transmit the field.
 
         Returns
         -------
@@ -342,6 +351,7 @@ class Message:
             path = path,
             time = start,
             depth = depth,
+            count = count,
             end = end,
             id = id,
         )
@@ -564,4 +574,4 @@ def _compareTimestamp(
     if other is None:
         return False
 
-    return abs(timestamp - other).seconds < 0.001
+    return abs(timestamp - other).total_seconds() < 0.001

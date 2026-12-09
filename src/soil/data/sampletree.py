@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from typing import Protocol, Self
 
 from .convertible import SampleTreeConvertible, ValueConvertible
-from .path import Path
+from .path import Path, normalizeName
 from .sample import Sample
 from .timestamp import Timestamp
 from .value import AnyValue, Value
@@ -34,7 +34,11 @@ class SampleTree:
         self._samples: list[Sample] = list()
         if samples is not None:
             self._appendOrReplace(samples)
-        self._children: dict[str, SampleTree] = children if children is not None else dict()
+        # Names that are equivalent are the same child, the last one wins
+        self._children: dict[str, SampleTree] = (
+            {normalizeName(name): child for name, child in children.items()}
+            if children is not None else dict()
+        )
 
     @property
     def samples(self) -> list[Sample]:
@@ -420,6 +424,7 @@ class SampleTree:
         - Parameter name: The name of the child.
         - Returns: The node of the child.
         """
+        name = normalizeName(name)
         child = self._children.get(name)
         if child is None:
             child = SampleTree()
@@ -493,12 +498,12 @@ class SampleTree:
     ) -> SampleTree:
         """
         Construct a tree in a provided interval with a maximum depth.
-        - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from end of time)
-        - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to beginning of time)
+
+        The samples of each node are selected and ordered as described in `getSamples`.
+        - Parameter start: The start of the requested interval (exclusive)
+        - Parameter end: The end of the requested interval (inclusive)
         - Parameter depth: The number of levels in the sub-tree to include
-        - Parameter limitPerNode: The maximum number of values to return (defaults to `nil`, e.g. no limit)
-        - Returns: The values in the range, sorted from `start` to `end`, or by oldest first, if either is `nil`.
-        If a limit is set, then the `limit` values counted from `start` (or oldest) are returned.
+        - Parameter limitPerNode: The maximum number of samples to return for each node (`0` returns only the nodes)
         """
         samples = self.getSamples(start, end, limitPerNode)
 
@@ -516,53 +521,54 @@ class SampleTree:
 
     def getSamples(self, start: Timestamp | None, end: Timestamp | None, limit: int | None) -> list[Sample]:
         """
-        Provides the values in a given date range for a path, regardless of the value type.
+        Provides the samples in a given date range for this node.
 
-        The sort order of the result is:
-        - ascending, if `end = nil`
-        - descending, if `end != nil` and `start = nil`
-        - ascending, if `start < end`
-        - descending, if `start > end`
+        The selection and the order of the result is:
+        - no `start`, no `end`: all samples, descending (newest first)
+        - `start` only: `start < t`, ascending (oldest first)
+        - `end` only: `t <= end`, descending
+        - `start < end`: `start < t <= end`, ascending
+        - `start > end`: `end <= t < start`, descending
+        - `start == end`: no samples
 
-        The `limit` is applied in sort order.
+        Samples without a timestamp are treated as having the timestamp "end of time".
+        The `limit` is applied in the order of the result, so `limit = 1` without
+        `start` and `end` returns the newest sample.
 
-        - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from beginning of time)
-        - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to end of time)
-        - Parameter limit: The maximum number of values to return (defaults to `nil`, e.g. no limit)
-        - Returns: The values in the range, sorted from `start` to `end`, or by oldest first, if either is `nil`. If a limit is set, then the `limit` values counted from `start` (or oldest) are returned.
+        - Parameter start: The start of the requested interval (exclusive)
+        - Parameter end: The end of the requested interval (inclusive)
+        - Parameter limit: The maximum number of samples to return (defaults to `None`, e.g. no limit)
+        """
+        lower, upper, descending = self._interval(start, end)
+        if descending:
+            return self.selectDescending(lower, upper, limit)
+        return self.selectAscending(lower, upper, limit)
+
+    def _interval(self, start: Timestamp | None, end: Timestamp | None) -> tuple[int, int, bool]:
+        """
+        The indices (lower inclusive, upper exclusive) of the selected samples in the sorted
+        history, and whether the selection is in descending order.
         """
         if start is None:
-            # No start provided, so use beginning of time
             if end is None:
-                if limit is None:
-                    # No start, end, or limit, so return the full history
-                    # Copy the list, so that callers cannot mutate the stored history
-                    return list(self._samples)
-                # Limit the full history, return in ascending order (already sorted correctly)
-                return list(self._samples[:limit])
-            # No start, but end provided: descending order, end inclusive
-            endIndex = self._firstIndexAfter(end)
-            return self.selectDescending(0, endIndex, limit)
+                return 0, len(self._samples), True
+            return 0, self._firstIndexAfter(end), True
 
         if end is None:
-            # Start, but no end, so return in ascending order
-            startIndex = self._firstIndexAfter(start)
-            return self.selectAscending(startIndex, len(self._samples), limit)
+            return self._firstIndexAfter(start), len(self._samples), False
 
         if start >= end:
-            # Reverse order requested
-            # This case needs to be treated differently, due to start being exclusive and end inclusive
-            return self.selectDescendingInterval(end, start, limit)
+            # Reverse order requested: `end <= t < start`
+            # (start is exclusive and end is inclusive, so this case is treated differently)
+            return self._firstIndexNotBefore(end), self._firstIndexNotBefore(start), True
 
-        # Both start and end given in "correct" order, so return ascending
-        startIndex = self._firstIndexAfter(start)
-        endIndex = self._firstIndexAfter(end)
-        return self.selectAscending(startIndex, endIndex, limit)
+        return self._firstIndexAfter(start), self._firstIndexAfter(end), False
 
     def selectAscending(self, start: int, end: int, limit: int | None) -> list[Sample]:
         """
         Select all samples between two indices in storage (ascending) order, limited to a maximum count.
-        - Parameter range: The range to select from `history`
+        - Parameter start: The lower index (inclusive)
+        - Parameter end: The upper index (exclusive)
         - Parameter limit: The optional limit, applied from the lower end of the range
         """
         # Move the end index if the range needs to be limited
@@ -571,31 +577,16 @@ class SampleTree:
             limitedEndIndex = min(end, start + limit)
         return list(self._samples[start:limitedEndIndex])
 
-    def selectDescendingInterval(self, start: Timestamp, end: Timestamp, limit: int | None) -> list[Sample]:
-        """
-        Select samples in the history in a date range in descending order, optionally limited to a maximum count.
-        - Parameter start: The lower bound of the interval (inclusive)
-        - Parameter end: The upper bound of the interval (exclusive)
-        - Parameter limit: The optional count limit to apply, returning only the `limit` newest samples.
-        """
-        # The lower index of the subsequence is given by `start`
-        # Start is inclusive, so we find the first index larger than or equal to `start`
-        lowerIndex = partitioningIndex(self.samples, lambda a: a.time >= start)
-        # The higher index is given by `end`, but exclusive.
-        # Since we need the index after the last included element, we select the first index larger than or equal to `end`
-        higherIndex = partitioningIndex(self.samples, lambda a: a.time >= end)
-        # Now we select the subrange in descending order, with the limit applied from the higher index
-        return self.selectDescending(lowerIndex, higherIndex, limit)
-
     def selectDescending(self, start: int, end: int, limit: int | None) -> list[Sample]:
         """
         Select all samples between two indices in reverse (descending) order, limited to a maximum count.
 
         - Note: The lower bound is inclusive, while the upper bound is exclusive.
-        - Parameter range: The range to select from `history`
+        - Parameter start: The lower index (inclusive)
+        - Parameter end: The upper index (exclusive)
         - Parameter limit: The optional limit, applied from the upper end of the range
         """
-        # Move the higher index if the range needs to be limited
+        # Move the lower index if the range needs to be limited
         limitedLowerIndex = start
         if limit is not None:
             limitedLowerIndex = max(start, end - limit)
@@ -603,22 +594,28 @@ class SampleTree:
         return list(reversed(self._samples[limitedLowerIndex:end]))
 
     def _firstIndexAfter(self, date: Timestamp) -> int:
-        """ Return the history index of the first element larger than the given date """
-        # Find the first index in the array where the sample date is after the given date
-        # If all values are smaller than or equal to the given date, then the end index is returned
-        return partitioningIndex(self.samples, lambda a: a.time > date)
+        """ Return the history index of the first element later than the given date """
+        # A sample without a timestamp is at the end of time, so it is later than every date
+        return partitioningIndex(self.samples, lambda a: a.timestamp is None or a.timestamp > date)
+
+    def _firstIndexNotBefore(self, date: Timestamp) -> int:
+        """ Return the history index of the first element that is not earlier than the given date """
+        return partitioningIndex(self.samples, lambda a: a.timestamp is None or a.timestamp >= date)
 
     # MARK: Deletion
 
-    def delete(self, start: Timestamp | None, end: Timestamp | None, depth: int | None) -> None:
+    def delete(self, start: Timestamp | None, end: Timestamp | None, depth: int | None, count: int | None = None) -> None:
         """
-        Recursively delete all samples in an interval, with a maximum depth.
-        - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
-        - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
+        Recursively delete samples in an interval, with a maximum depth.
+
+        The samples are selected as described in `getSamples`.
+        - Parameter start: The start of the interval to delete (exclusive)
+        - Parameter end: The end of the interval to delete (inclusive)
         - Parameter depth: The number of levels to include for deletion below this node
+        - Parameter count: The maximum number of samples to delete for each node, in the order of the selection (`None` deletes all)
         """
         # Delete samples at this node
-        self.deleteSamples(start, end)
+        self.deleteSamples(start, end, count)
 
         if depth == 0:
             return
@@ -626,53 +623,26 @@ class SampleTree:
         # Recurse to delete child samples
         newDepth = depth - 1 if depth is not None else None
         for child in self._children.values():
-            child.delete(start, end, newDepth)
+            child.delete(start, end, newDepth, count)
 
-    def deleteSamples(self, start: Timestamp | None, end: Timestamp | None) -> None:
+    def deleteSamples(self, start: Timestamp | None, end: Timestamp | None, count: int | None = None) -> None:
         """
-        Delete all samples at the current node in the given range.
+        Delete the samples at the current node that match the interval.
 
-        The deletion works as follows:
-        - If neither `start` nor `end` is provided, then all samples are deleted.
-        - If only `end` is provided, then all samples with timestamps before `end` are removed (`end` is exclusive)
-        - If only `start` is provided, then all values with timestamps after an including `start` are deleted (`start` is inclusive)
-        - If both `start` and `end` are provided, then all values between `start` and `end` are deleted (`start` is inclusive, `end` is exclusive)
-        - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
-        - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
+        The samples are selected and ordered as in `getSamples`. If `count` is set,
+        then only the first `count` samples in that order are deleted.
+        - Parameter start: The start of the interval to delete (exclusive)
+        - Parameter end: The end of the interval to delete (inclusive)
+        - Parameter count: The maximum number of samples to delete
         """
-        if start is None:
-            # No start provided, so use beginning of time
-            if end is None:
-                # No end provided, so delete full history
-                self._samples = list()
-                return
-            # No start, but end provided
-            endIndex = self._firstIndexAfter(end)
-            del self._samples[:endIndex]
-            return
-
-        if end is None:
-            # Start, but no end, so delete all values after an including `start`
-            startIndex = self._firstIndexAfter(start)
-            del self._samples[startIndex:]
-            return
-
-        if start >= end:
-            # Reverse order requested
-            # This case needs to be treated differently, due to start being exclusive and end inclusive
-            # The lower index is given by `end`
-            startIndex = partitioningIndex(self.samples, lambda a: a.time >= end)
-            # The end index is given by `start`, but exclusive.
-            # Since we need the index after the last included element, we select the first index larger than or equal to `start`
-            endIndex = partitioningIndex(self.samples, lambda a: a.time >= start)
-            del self._samples[startIndex:endIndex]
-            return
-
-        # Both start and end given in "correct" order
-        startIndex = self._firstIndexAfter(start)
-        endIndex = self._firstIndexAfter(end)
-        # The start index is exclusive, and the end index is inclusive
-        del self._samples[startIndex:endIndex]
+        lower, upper, descending = self._interval(start, end)
+        if count is not None:
+            if descending:
+                lower = max(lower, upper - count)
+            else:
+                upper = min(upper, lower + count)
+        if lower < upper:
+            del self._samples[lower:upper]
 
     # MARK: Children
 
@@ -707,7 +677,7 @@ class SampleTree:
             The newly created child node.
         """
         child = SampleTree()
-        self._children[name] = child
+        self._children[normalizeName(name)] = child
         return child
 
     def add(self, child: SampleTree, name: str) -> None:
@@ -723,7 +693,7 @@ class SampleTree:
         name:
             The path component name under which the tree is stored.
         """
-        self._children[name] = child
+        self._children[normalizeName(name)] = child
 
     def existingNode(self, path: Path) -> SampleTree | None:
         """
@@ -757,7 +727,7 @@ class SampleTree:
         SampleTree | None
             The child node, or None if no child with that name exists.
         """
-        return self._children.get(name)
+        return self._children.get(normalizeName(name))
 
     def existingNodes(self, path: Path) -> list[SampleTree]:
         """
@@ -783,7 +753,7 @@ class SampleTree:
         Attach a new child node containing a single value, replacing any existing child with that name.
         """
         child = SampleTree.ofValue(asValue(value), timestamp)
-        self._children[name] = child
+        self._children[normalizeName(name)] = child
         return child
 
     def getChildValue(self, name: str) -> Value | None:
@@ -794,7 +764,7 @@ class SampleTree:
     def addChildSamples(self, name: str, samples: list[Sample]) -> SampleTree:
         """Attach a new child node containing a list of samples, replacing any existing child with that name."""
         child = SampleTree(samples)
-        self._children[name] = child
+        self._children[normalizeName(name)] = child
         return child
 
     def getChildSamples(self, name: str) -> list[Sample] | None:

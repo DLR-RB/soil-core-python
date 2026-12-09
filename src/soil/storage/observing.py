@@ -11,6 +11,10 @@ class ObservingStorage(Actor, ObservableStorage):
     """
     A wrapper to make a storage observable.
 
+    The wrapper holds a single subscription with a single receiver.
+    When the data is shared with several remote components, then each of them needs
+    its own `ObservingStorage` around the same storage.
+
     Note: The storage should be shut down using `shutdown()` after use.
     """
 
@@ -165,7 +169,19 @@ class ObservingStorage(Actor, ObservableStorage):
         await self._storage.accept(tree, path=path)
 
         # Forward the data to the subscription receiver, if needed.
-        await self.distribute(tree=tree, path=path)
+        # Note: This runs on the actor queue, so the (queued) accessors of this class
+        # must not be awaited, and the receiver must not be waited for,
+        # because it may write to this storage in response.
+        receiver = self._receiver
+        if receiver is None:
+            return
+
+        reduced = self._subscriptions.reduce(tree, path)
+        if reduced is None:
+            return
+
+        subPath, subTree = reduced.containedTree()
+        receiver.accept(subTree, path + subPath)
 
     @override
     async def tree(
@@ -181,11 +197,12 @@ class ObservingStorage(Actor, ObservableStorage):
 
         This is the singular function to serve all data retrieval needs.
 
-        The sort order of the result is:
-        - ascending, if `toTimestamp is None`
-        - descending, if `toTimestamp is not None` and `fromTimestamp is None`
-        - ascending, if `fromTimestamp < toTimestamp`
-        - descending, if `fromTimestamp > toTimestamp`
+        The selection and sort order of the result is:
+        - no `start` and no `end`: all samples, descending
+        - `start` only: `start < t`, ascending
+        - `end` only: `t <= end`, descending
+        - `start < end`: `start < t <= end`, ascending
+        - `start > end`: `end <= t < start`, descending
 
         The `limitPerNode` is applied in sort order.
 
@@ -210,6 +227,7 @@ class ObservingStorage(Actor, ObservableStorage):
         start: Timestamp | None = None,
         end: Timestamp | None = None,
         depth: int | None = None,
+        count: int | None = None,
     ) -> Request:
         """
         Delete data from the storage.
@@ -226,4 +244,6 @@ class ObservingStorage(Actor, ObservableStorage):
         Returns:
             A request that can be used to wait until completion.
         """
-        return self._storage.delete(path = path, start = start, end = end, depth = depth)
+        if count is None:
+            return self._storage.delete(path = path, start = start, end = end, depth = depth)
+        return self._storage.delete(path = path, start = start, end = end, depth = depth, count = count)

@@ -9,7 +9,7 @@ class IntReceiverNode(ReceiverNode):
     A node that can receive integers.
     """
 
-    async def setInteger(self, value: int, timestamp: Timestamp | None = None) -> Request:
+    def setInteger(self, value: int, timestamp: Timestamp | None = None) -> Request:
         """
         Ingest a integer value.
 

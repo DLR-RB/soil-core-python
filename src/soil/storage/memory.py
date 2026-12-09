@@ -60,7 +60,7 @@ class InMemoryStorage(Actor, Storage):
         return node.tree(start, end, depth, limitPerNode)
 
     @synchronized
-    async def _delete(self, path: Path, start: Timestamp | None, end: Timestamp | None, depth: int | None) -> None:
+    async def _delete(self, path: Path, start: Timestamp | None, end: Timestamp | None, depth: int | None, count: int | None) -> None:
         """
         Delete data from the storage.
 
@@ -81,7 +81,7 @@ class InMemoryStorage(Actor, Storage):
         node = self.root.existingNode(path)
         if node is None:
             return
-        node.delete(start, end, depth)
+        node.delete(start, end, depth, count)
 
     # MARK: Storage
 
@@ -118,19 +118,20 @@ class InMemoryStorage(Actor, Storage):
         """
         Get the tree of a path within a date range, including sub-paths
 
-        For each node, this function returns the samples in the specified date range.
+        For each node, this function returns the samples in the specified date range,
+        selected and ordered as described in `SampleTree.getSamples` (newest first without `start`).
         - Parameter path: The requested path
-        - Parameter start: The start of the requested interval (exclusive, defaults to `nil`, meaning from end of time)
-        - Parameter end: The end of the requested interval (inclusive, defaults to `nil`, meaning to beginning of time)
+        - Parameter start: The start of the requested interval (exclusive)
+        - Parameter end: The end of the requested interval (inclusive)
         - Parameter depth: The number of levels in the sub-tree to include
         - Parameter limitPerNode: The maximum number of values to return for each node in the tree (defaults to `nil`, e.g. no limit)
-        - Returns: The values in the range, sorted from `start` to `end`, or by oldest first, if either is `nil`.
-        If a limit is set, then the `limit` values counted in sort order are returned.
+        - Returns: The samples of each node in the order of the selection.
+        If a limit is set, then the first `limit` samples in that order are returned.
         """
         return await self._getTree(path, start, end, depth, limitPerNode)
 
     @override
-    def delete(self, path: Path = Path(), start: Timestamp | None = None, end: Timestamp | None = None, depth: int | None = None) -> Request:
+    def delete(self, path: Path = Path(), start: Timestamp | None = None, end: Timestamp | None = None, depth: int | None = None, count: int | None = None) -> Request:
         """
         Delete data from the storage.
 
@@ -140,8 +141,9 @@ class InMemoryStorage(Actor, Storage):
         - Parameter start: The start of the interval to delete (exclusive, defaults to `nil`, meaning from beginning of time)
         - Parameter end: The end of the interval to delete (inclusive, defaults to `nil`, meaning to end of time)
         - Parameter depth: The number of levels to include for deletion below the given path
+        - Parameter count: The maximum number of samples to delete for each node (`None` deletes all matching samples)
         - Returns: A request that can be used to wait until completion
         """
-        return self._delete(path, start, end, depth)
+        return self._delete(path, start, end, depth, count)
 
 

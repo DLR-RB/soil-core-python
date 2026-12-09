@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from .convertible import ValueConvertible
-from .path import Path
+from .path import Path, normalizeName
 from .type import ValueType
 
 type AnyValue = int | str | float | bytes | Path| list[Value] | dict[str, Value] | None
@@ -13,6 +13,12 @@ class Value(ValueConvertible):
     """ The wrapped value """
 
     def __init__(self, value: AnyValue) -> None:
+        # SOIL has no boolean type, booleans are the integers 0 and 1
+        if isinstance(value, bool):
+            value = int(value)
+        elif isinstance(value, dict):
+            # Keys that are equivalent are the same key, the last one wins
+            value = {normalizeName(k): v for k, v in value.items()}
         self.value = value
 
     def toValue(self) -> Value:
@@ -127,7 +133,7 @@ class Value(ValueConvertible):
             data_map = self.mapValue
             if data_map is None:
                 raise TypeError(f"Value of type {self.type} is not a map")
-            return data_map[key]
+            return data_map[normalizeName(key)]
         if isinstance(key, int):
             data_list = self.listValue
             if data_list is None:
@@ -138,7 +144,7 @@ class Value(ValueConvertible):
     def __contains__(self, key: str):
         """"key" in value (map) or value-element in value (list)."""
         if self.mapValue is not None:
-            return key in self.mapValue
+            return isinstance(key, str) and normalizeName(key) in self.mapValue
         if self.listValue is not None:
             return any(element == key for element in self.listValue)
         raise TypeError(f"Value of type {self.type} does not support 'in'")

@@ -61,7 +61,7 @@ class StorageNode(ProviderNode, ReceiverNode):
 
     # MARK: Deletion
 
-    async def delete(self, start: Timestamp | None, end: Timestamp | None, depth: int | None) -> None:
+    async def delete(self, start: Timestamp | None, end: Timestamp | None, depth: int | None, count: int | None = None) -> None:
         """
         Delete data from storage.
 
@@ -70,12 +70,10 @@ class StorageNode(ProviderNode, ReceiverNode):
         :param depth: The number of levels to include for deletion below the given path.
                       None means the full subtree.
         """
-        await self.storage().delete(
-            self.path(),
-            start,
-            end,
-            depth,
-        )
+        if count is None:
+            await self.storage().delete(self.path(), start, end, depth)
+        else:
+            await self.storage().delete(self.path(), start, end, depth, count)
 
     async def deleteHistory(self) -> None:
         """

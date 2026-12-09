@@ -1,5 +1,5 @@
 
-from .path import Path
+from .path import Path, normalizeName
 
 
 class Tree[T]:
@@ -12,7 +12,7 @@ class Tree[T]:
         if children is None:
             self.children: dict[str, Tree[T]] = dict()
         else:
-            self.children: dict[str, Tree[T]] = children
+            self.children: dict[str, Tree[T]] = {normalizeName(k): v for k, v in children.items()}
 
     def __str__(self) -> str:
         """
@@ -105,7 +105,7 @@ class Tree[T]:
         return current
 
     def existingChild(self, name: str) -> 'Tree[T] | None':
-        return self.children.get(name)
+        return self.children.get(normalizeName(name))
 
     def existingNodes(self, path: Path) -> list['Tree[T]']:
         """
@@ -139,11 +139,11 @@ class Tree[T]:
 
     def createChild(self, name: str) -> 'Tree[T]':
         child: Tree[T] = Tree()
-        self.children[name] = child
+        self.children[normalizeName(name)] = child
         return child
 
     def add(self, child: 'Tree[T]', name: str) -> None:
-        self.children[name] = child
+        self.children[normalizeName(name)] = child
 
     def child(self, name: str) -> 'Tree[T]':
         """
@@ -158,7 +158,7 @@ class Tree[T]:
         if child is not None:
             return child
         child = Tree()
-        self.children[name] = child
+        self.children[normalizeName(name)] = child
         return child
 
     def insert(self, value: T | None, path: Path) -> None:

@@ -1,6 +1,7 @@
 
 
 from ..data import Path, SampleTree
+from ..data.path import normalizeName
 
 
 class SubscriptionTree:
@@ -245,6 +246,7 @@ class SubscriptionTree:
         - Parameter name: The name of the child.
         - Returns: The node of the child.
         """
+        name = normalizeName(name)
         child = self.children.get(name)
         if child is not None:
             return child
@@ -266,7 +268,7 @@ class SubscriptionTree:
         return node
 
     def existingChild(self, name: str) -> 'SubscriptionTree | None':
-        return self.children.get(name)
+        return self.children.get(normalizeName(name))
 
     def existingNodes(self, path: Path) -> list['SubscriptionTree']:
         """
@@ -318,17 +320,17 @@ class SubscriptionTree:
         """
         Use the subscriptions to remove all excluded parts of a tree.
 
+        Each node of the tree is kept if its own path is subscribed,
+        which is the same result as ``isSubscribed`` for the path of the node.
+
         Args:
             tree: The original tree to strip.
             path: The path of the tree in relation to the subscription tree.
 
         Returns:
-            The reduced tree, if any inclusion rules match.
+            The reduced tree, if any samples remain.
         """
-        nodes = self._allNodes(path)
-
-        # Note: The path nodes always include at least the root node
-        return nodes[-1].reduceNode(tree, parents=nodes)
+        return self._reduceChain(tree, self._allNodes(path))
 
     def _allNodes(
         self,
@@ -355,102 +357,54 @@ class SubscriptionTree:
         dummy = SubscriptionTree()
         return nodes + [dummy] * missingCount
 
-    def reduceNode(
-        self,
+    @staticmethod
+    def _reduceChain(
         tree: SampleTree,
-        parents: list['SubscriptionTree'] | None = None,
+        chain: list['SubscriptionTree'],
     ) -> SampleTree | None:
         """
-        Use the subscriptions to remove all excluded parts of a tree.
+        Reduce a tree, where the last node of the chain corresponds to the root of the tree.
 
         Args:
-            tree: The original tree to strip.
-            parents: The nodes above this node in the subscription tree.
-
-        Returns:
-            The reduced tree, if any samples or children remain after
-            reduction.
-
-        The samples of the tree root are included in the result,
-        if either the current node has a suitable rule, or if a parent node
-        matches. The children are included if their subscriptions match,
-        which also consider the rules of this node.
+            tree: The tree to reduce.
+            chain: The subscription nodes from the root to the node of the tree.
         """
-        if parents is None:
-            parents = []
-
-        childrenAreSubscribed = self._isSubscribed(
-            parentNodes=parents,
-            depth=1,
-        )
-
-        childParents = parents + [self]
-
+        current = chain[-1]
         reduced: dict[str, SampleTree] = {}
 
         for childName, childTree in tree.children.items():
-            subscriptionChild = self.children.get(childName)
-
+            subscriptionChild = current.children.get(childName)
             if subscriptionChild is None:
-                # No rules for child, so use only the ones of the current node
-                if childrenAreSubscribed:
-                    reduced[childName] = childTree
-                continue
+                subscriptionChild = _NO_RULES
 
-            reducedChild = subscriptionChild.reduceNode(
+            reducedChild = SubscriptionTree._reduceChain(
                 childTree,
-                parents=childParents,
+                chain + [subscriptionChild],
             )
-
             if reducedChild is not None:
                 reduced[childName] = reducedChild
 
-        samples = (
-            tree.samples
-            if self._isSubscribed(parentNodes=parents, depth=0)
-            else []
-        )
+        samples = tree.samples if SubscriptionTree._isIncludedByChain(chain) else []
 
         if not samples and not reduced:
             return None
 
-        return SampleTree(
-            samples=samples,
-            children=reduced,
-        )
+        return SampleTree(samples=samples, children=reduced)
 
-    def _isSubscribed(
-        self,
-        parentNodes: list['SubscriptionTree'],
-        depth: int,
-    ) -> bool:
+    @staticmethod
+    def _isIncludedByChain(chain: list['SubscriptionTree']) -> bool:
         """
-        Check if the current node or parent nodes have a matching
-        subscription for a given depth below this node.
+        Check if the node at the end of a chain is subscribed.
 
-        Args:
-            parentNodes: The nodes above this node in the subscription tree.
-            depth: The depth below this node to check.
-
-        Returns:
-            ``True`` if the depth is included in the subscription.
-
-        If no applicable rule exists for the current node, then the parent
-        node is checked. This process repeats until the tree root is reached.
+        The nodes are evaluated from the bottom to the top, where each node
+        considers the depth of the node at the end of the chain below it.
         """
-        included = self._isIncluded(depth)
-        if included is not None:
-            return included
-
-        if not parentNodes:
-            # No parent nodes, so not included
-            return False
-
-        parent = parentNodes[-1]
-        return parent._isSubscribed(
-            parentNodes[:-1],
-            depth + 1,
-        )
+        last = len(chain) - 1
+        for level in range(last, -1, -1):
+            included = chain[level]._isIncluded(last - level)
+            if included is not None:
+                return included
+        return False
 
     def isSubscribed(
         self,
@@ -580,3 +534,7 @@ class SubscriptionTree:
                 )
 
         return lines
+
+
+# A node without rules, used for paths that have no subscription node (never modified)
+_NO_RULES = SubscriptionTree()

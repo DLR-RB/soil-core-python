@@ -68,6 +68,7 @@ class TestStorage(Actor, Storage):
         start: Timestamp | None = None,
         end: Timestamp | None = None,
         depth: int | None = None,
+        count: int | None = None,
     ) -> None:
         """
         Delete data from storage.
@@ -79,6 +80,7 @@ class TestStorage(Actor, Storage):
             start,
             end,
             depth,
+            count,
         )
 
         self._didDelete = True

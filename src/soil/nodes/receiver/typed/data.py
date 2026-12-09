@@ -9,7 +9,7 @@ class DataReceiverNode(ReceiverNode):
     A node that can receive data.
     """
 
-    async def setData(self, value: bytes, timestamp: Timestamp | None = None) -> Request:
+    def setData(self, value: bytes, timestamp: Timestamp | None = None) -> Request:
         """
         Ingest a data value.
 

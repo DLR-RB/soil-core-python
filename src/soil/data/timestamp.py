@@ -8,8 +8,22 @@ class Timestamp(datetime, ValueConvertible):
     """
     A SOIL timestamp.
 
-    All timestamps are in UTC.
+    All timestamps are in UTC. A timestamp created without a time zone
+    is interpreted as UTC, so timestamps can always be compared.
     """
+
+    def __new__(cls, *args, **kwargs):  # type: ignore
+        instance = super().__new__(cls, *args, **kwargs)  # type: ignore
+        if instance.tzinfo is None:
+            instance = super().__new__(  # type: ignore
+                cls,
+                instance.year, instance.month, instance.day,
+                instance.hour, instance.minute, instance.second,
+                instance.microsecond,
+                tzinfo=UTC,
+                fold=instance.fold,
+            )
+        return instance
 
     @classmethod
     def current(cls) -> 'Timestamp':
@@ -33,7 +47,7 @@ class Timestamp(datetime, ValueConvertible):
 
     @classmethod
     def fromDatetime(cls, dt: datetime) -> 'Timestamp':
-        """ Create a timestamp from a datetime object """
+        """ Create a timestamp from a datetime object (without a time zone, UTC is assumed) """
         return cls(
             dt.year, dt.month, dt.day,
             dt.hour, dt.minute, dt.second,

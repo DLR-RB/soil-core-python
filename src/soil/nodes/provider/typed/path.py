@@ -8,7 +8,7 @@ class PathProviderNode(ProviderNode):
     A node that contains paths.
     """
 
-    async def gePath(self) -> Path | None:
+    async def getPath(self) -> Path | None:
         """
         Get the current path value, if it is a path.
 
@@ -22,3 +22,7 @@ class PathProviderNode(ProviderNode):
         if value is None:
             return None
         return value.pathValue
+
+    async def gePath(self) -> Path | None:
+        """ Deprecated misspelling of `getPath` """
+        return await self.getPath()

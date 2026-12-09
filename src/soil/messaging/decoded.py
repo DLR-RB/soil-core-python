@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from inspect import iscoroutine
 from typing import override
 
 from ..framing.connection import FrameConnection
@@ -92,8 +93,24 @@ class DecodedConnection(Actor, MessageConnection, FrameReceiver):
         except Exception as e:
             self.log.error(f"Failed to decode frame: {e}")
             return
-        # Forward the decoded message to the component connection
-        await self._receiver.acceptMessage(message)
+        # Forward the decoded message to the component connection.
+        await self._forward(self._receiver, message)
+
+    async def _forward(self, receiver: MessageReceiver, message: Message) -> None:
+        """
+        Hand a message to the receiver, without waiting for a returned request.
+
+        The receiver may want to reply on this connection, which is blocked while
+        the queue of this actor is busy, so waiting for its request would deadlock.
+        The messages are still delivered in the order received.
+        Only receivers implemented as coroutine functions (which have no request) are awaited.
+        """
+        try:
+            result = receiver.acceptMessage(message)
+            if iscoroutine(result):
+                await result
+        except Exception as e:
+            self.log.error(f"Failed to process message: {e}")
 
     # MARK: Message Connection
 
@@ -131,7 +148,7 @@ class DecodedConnection(Actor, MessageConnection, FrameReceiver):
                 except Exception as e:
                     self.log.error(f"Failed to decode frame: {e}")
                     continue
-                await receiver.acceptMessage(message)
+                await self._forward(receiver, message)
 
     @override
     @queuedAsync

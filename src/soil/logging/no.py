@@ -25,7 +25,7 @@ class NoLogger(Logger):
     @override
     def childLogger(self, component: str, level: LogLevel | None = None) -> Logger:
         logger = NoLogger()
-        logger.setLevel(level)
+        logger.setLevel(level if level is not None else self._level)
         return logger
 
     @override

@@ -174,6 +174,7 @@ class HostedObservableStorage(Storage, MessageReceiver):
         start: Timestamp | None = None,
         end: Timestamp | None = None,
         depth: int | None = None,
+        count: int | None = None,
     ) -> Request:
         """
         Delete data from the storage.
@@ -187,7 +188,9 @@ class HostedObservableStorage(Storage, MessageReceiver):
         Returns:
             A request that can be used to wait until completion.
         """
-        return self._storage.delete(path, start, end, depth)
+        if count is None:
+            return self._storage.delete(path, start, end, depth)
+        return self._storage.delete(path, start, end, depth, count)
 
     async def shutdown(self):
         await self._storage.shutdown()

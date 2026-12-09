@@ -58,6 +58,11 @@ class UdpConnection(Actor, FrameConnection):
 
     # MARK: UDP data flow
 
+    @property
+    def isClosed(self) -> bool:
+        """ Indicate if the connection was closed """
+        return not self._open
+
     async def deliver(self, frame: bytes) -> None:
         """
         Internal function called by the UdpSocket instance that created the

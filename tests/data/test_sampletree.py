@@ -193,12 +193,19 @@ class TestSampleTree(unittest.TestCase):
 
         result = root.tree(limitPerNode=2)
 
-        self.assertEqual(len(result.samples), 2)
+        # Without start and end, the newest samples are returned, newest first
+        self.assertEqual(
+            result.samples,
+            [
+                Sample(Value(3), Timestamp(1, 3, 1)),
+                Sample(Value(2), Timestamp(1, 2, 1)),
+            ]
+        )
         self.assertEqual(
             result.children["sat"].samples,
             [
-                Sample(Value(10), Timestamp(1, 1, 1)),
-                Sample(Value(20), Timestamp(1, 2, 1))
+                Sample(Value(20), Timestamp(1, 2, 1)),
+                Sample(Value(10), Timestamp(1, 1, 1))
             ]
         )
 

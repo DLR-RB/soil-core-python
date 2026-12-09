@@ -61,11 +61,11 @@ class RemoteObservableStorage(MessageReceiver, ObservableStorage, Connection):
     @override
     def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA:
-            async def operation():
-                await self._storage.acceptMessage(message)
-                await self._observable.acceptMessage(message)
+            if message.id is not None:
+                # A response to a request, which is not a subscription update
+                return self._storage.acceptMessage(message)
 
-            return AsyncRequest(operation())
+            return self._observable.acceptMessage(message)
 
         if message.type == MessageType.REQUEST:
             return self._storage.acceptMessage(message)
@@ -304,12 +304,14 @@ class RemoteObservableStorage(MessageReceiver, ObservableStorage, Connection):
         start: Timestamp | None = None,
         end: Timestamp | None = None,
         depth: int | None = None,
+        count: int | None = None,
     ) -> Request:
         return self._storage.delete(
             path = path,
             start = start,
             end = end,
             depth = depth,
+            count = count,
         )
 
     # MARK: Connection

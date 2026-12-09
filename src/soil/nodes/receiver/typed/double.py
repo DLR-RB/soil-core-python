@@ -9,7 +9,7 @@ class DoubleReceiverNode(ReceiverNode):
     A node that can receive doubles.
     """
 
-    async def setDouble(self, value: float, timestamp: Timestamp | None = None) -> Request:
+    def setDouble(self, value: float, timestamp: Timestamp | None = None) -> Request:
         """
         Ingest a double value.
 

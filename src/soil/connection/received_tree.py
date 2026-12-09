@@ -81,8 +81,9 @@ class IncompleteReceivedTree:
             If a mismatching count is received, then the larger one is used.
         """
         if count is None:
-            # Keep the existing count, since no new one received
-            return
+            # A message without a count is a complete response on its own,
+            # unless another message states a larger count
+            count = 1
 
         if self.expectedMessages is None:
             # No previous count, so set the received one
@@ -110,4 +111,6 @@ class IncompleteReceivedTree:
         The request is assumed completed if the number of received messages
         matches the stated number in the messages.
         """
-        return self.receivedMessages == self.expectedMessages
+        if self.expectedMessages is None:
+            return False
+        return self.receivedMessages >= self.expectedMessages

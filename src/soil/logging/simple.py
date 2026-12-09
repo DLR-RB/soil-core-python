@@ -89,6 +89,8 @@ class SimpleLogger(Logger):
         if level < self.__level:
             return CompletedRequest()
 
+        if args:
+            message = message % args
         return self._write(level, message)
 
     """
