@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable, Callable
 
 import websockets
@@ -98,5 +99,13 @@ class WebSocketServer:
     async def close(self) -> None:
         if self._server is None:
             return
-        self._server.close()
-        self._server = None
+        server, self._server = self._server, None
+        # Only stop listening, keep established connections open.
+        # websockets' Server.close() defers this to a background task (and would
+        # wait for all handlers), so on Windows the port can still accept
+        # connections right after close(). Close the listening sockets directly.
+        server.server.close()
+        # Let websockets do its own cleanup in the background (not awaited, as it
+        # waits for all connection handlers), without closing open connections.
+        server.close(close_connections=False)
+        await asyncio.sleep(0) # Let the loop process the closed sockets
