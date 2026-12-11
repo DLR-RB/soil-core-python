@@ -3,7 +3,6 @@
 import asyncio
 import socket
 from collections.abc import Callable
-from types import CoroutineType
 from typing import Any
 from unittest import IsolatedAsyncioTestCase
 
@@ -289,7 +288,7 @@ async def _count(server: TcpSocketServer, expected: int) -> bool:
     return await server.numberOfActiveConnections() == expected
 
 
-async def until_async(check: Callable[[], CoroutineType[Any, Any, bool]], timeout: float = 3.0) -> bool:
+async def until_async(check: Any, timeout: float = 3.0) -> bool:
     loop = asyncio.get_running_loop()
     end = loop.time() + timeout
     while loop.time() < end:
