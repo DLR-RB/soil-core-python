@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from .convertible import ValueConvertible
 from .value import Value
@@ -43,7 +43,13 @@ class Timestamp(datetime, ValueConvertible):
     @classmethod
     def fromTimeIntervalSince1970(cls, seconds: float) -> 'Timestamp':
         """ Create a timestamp from the seconds since 1.1.1970 """
-        return cls.fromtimestamp(seconds, UTC)
+        # Note: We don't use: cls.fromtimestamp(seconds, UTC)
+        # because this would rely on the platforms C library,
+        # and on Windows it has problems with negative dates,
+        # so Timestamp.fromTimeIntervalSince1970(-100000, UTC)
+        # would likely fail
+        epoch = cls(1970, 1, 1, tzinfo=UTC)
+        return epoch + timedelta(seconds=seconds)
 
     @classmethod
     def fromDatetime(cls, dt: datetime) -> 'Timestamp':
