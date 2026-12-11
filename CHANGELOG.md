@@ -1,22 +1,21 @@
 # CHANGELOG
 
-## Unreleased (1.0.0)
+## 1.0.0
 
-### Changed
-- `ReconnectingConnection`: the queue of unsent messages is now bounded (`maxQueueSize`, default 1000,
-  oldest messages are dropped), messages can expire (`maxQueueAge`), and failed connection attempts
-  back off exponentially (`retryBackoff`, `maxRetryInterval`).
-- `UdpSocket`: new `localHost` and `logger` parameters. Transport errors are logged and the socket closes
-  after `maxConsecutiveErrors` errors in a row. Closed connections are removed from the socket,
-  buffered frames before a receiver is set are bounded, and failures of background tasks are logged.
-- `LoggingFraming` messages are now in English and can be directed to a standard `logging.Logger`.
-- Library code no longer prints to stdout (except the explicit `LoggingFraming` debugging aid).
+First stable release of the SOIL core library for Python.
 
-### Fixed
-- `Actor` no longer swallows errors by awaiting results twice.
-- `ReceiverNode.accept()` signature now matches `Receiver.accept()` (default path).
-- Type annotations in the binary encoder.
+SOIL is a component model for building modular, network-transparent data systems. This library provides
+the building blocks to compose components that exchange timestamped values over hierarchical paths,
+in-process or across a network.
 
-### Added
-- `py.typed` marker; the package is checked with pyright in CI.
-- Package metadata (license, classifiers, URLs).
+- **Data primitives**: values, paths, timestamps, samples, and trees of samples.
+- **Storage**: storage interfaces and an in-memory implementation, including observable storage.
+- **Subscriptions**: tracking of subscriptions from external components and from code.
+- **Requests**: request tracking, futures and timeout handling for network calls.
+- **Messaging**: message types, encoding (including a binary encoder), receivers and distributors.
+- **Connections**: adapters that expose local components over a connection and use remote components
+  as if they were local, with automatic reconnection.
+- **Transports and framing**: transport definitions with WebSocket and UDP support.
+- **Logging**: a hierarchical logging system, with integration for the standard `logging` module.
+- **Typing**: ships a `py.typed` marker and is checked with pyright.
+
