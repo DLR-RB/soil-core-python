@@ -1,26 +1,28 @@
 """A handler must be able to reply on the connection that delivered a message."""
 
+from collections.abc import Callable
+
 from soil.components import Receiver
 from soil.connection import RemoteObservable
 from soil.data import Path, Sample, SampleTree
-from soil.framing import FrameConnection
-from soil.messaging import Message
-from soil.messaging.decoded import DecodedConnection
+from soil.framing import FrameConnection, FrameReceiver
+from soil.messaging import DecodedConnection, Message, MessageEncoding
 from soil.requests import CompletedRequest
+from soil.requests.request import Request
 
 from .helpers import P, SpecTest, T, completes, settle
 
 
 class Frames(FrameConnection):
     def __init__(self):
-        self.sent = []
+        self.sent: list[bytes] = []
         self.receiver = None
 
-    def send(self, message):
+    def send(self, message: bytes):
         self.sent.append(message)
         return CompletedRequest()
 
-    def setReceiver(self, receiver):
+    def setReceiver(self, receiver: FrameReceiver | None):
         self.receiver = receiver
         return CompletedRequest()
 
@@ -33,15 +35,15 @@ class Frames(FrameConnection):
     def close(self):
         return CompletedRequest()
 
-    def onClose(self, perform):
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
         return CompletedRequest()
 
 
-class Echo:
-    def encode(self, message):
+class Echo(MessageEncoding):
+    def encode(self, message: Message) -> bytes:
         return b"out"
 
-    def decode(self, data):
+    def decode(self, data: bytes) -> Message:
         return Message(path=P("in"), data=SampleTree([Sample(1, T(1))]))
 
 
@@ -53,7 +55,7 @@ class DecodedDeadlockTests(SpecTest):
         observable = await RemoteObservable.create(decoded)
 
         class Reply(Receiver):
-            def accept(self, tree, path=Path()):
+            def accept(self, tree: SampleTree, path: Path = Path()):
                 return decoded.accept(tree, P("out"))
 
         await observable.setReceiver(Reply())

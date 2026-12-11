@@ -1,6 +1,7 @@
 """Handling responses (Messages.md: handling responses)."""
 
 import asyncio
+from typing import Any
 
 from soil.connection import RemoteStorage
 from soil.data import Sample, SampleTree
@@ -11,7 +12,7 @@ from .helpers import FakeMessageConnection, P, SpecTest, T, settle, values
 
 class RemoteStorageTests(SpecTest):
 
-    async def start(self, timeout: float = 0.5, **query):
+    async def start(self, timeout: float = 0.5, **query: Any):
         connection = FakeMessageConnection()
         remote = await RemoteStorage.create(connection, requestTimeout=timeout)
         task = asyncio.create_task(remote.tree(**query))
@@ -19,7 +20,7 @@ class RemoteStorageTests(SpecTest):
         self.assertEqual(len(connection.sent), 1)
         return connection, remote, task, connection.sent[0].id
 
-    async def timedResult(self, connection, task, responses):
+    async def timedResult(self, connection: FakeMessageConnection, task: asyncio.Task[SampleTree], responses: list[Message]):
         loop = asyncio.get_running_loop()
         began = loop.time()
         for response in responses:

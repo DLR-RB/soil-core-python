@@ -1,14 +1,14 @@
 """onClose() must run the callback exactly once, also when registered after closing."""
 
-import asyncio
+from collections.abc import Callable
 from unittest import IsolatedAsyncioTestCase
 
 from soil.framing import SyncByteLengthFraming
 from soil.interfaces.udp import UdpSocket
-from soil.messaging import Message
-from soil.messaging.decoded import DecodedConnection
-from soil.requests import CompletedRequest
-from soil.stream import DecodedStream, StreamConnection
+from soil.interfaces.websocket import WebSocketConnection
+from soil.messaging import DecodedConnection, Message, MessageEncoding
+from soil.requests import CompletedRequest, Request
+from soil.stream import DecodedStream, StreamConnection, StreamReceiver
 
 from .test_websocket_lifecycle import WebSocketTestCase, until
 
@@ -19,7 +19,7 @@ class WebSocketOnCloseTests(WebSocketTestCase):
         server = await self.startServer()
         client, _ = await self.connect(server)
         await client.close()
-        closed = []
+        closed: list[int] = []
         await client.onClose(lambda: closed.append(1))
         self.assertEqual(closed, [1])
 
@@ -28,7 +28,7 @@ class WebSocketOnCloseTests(WebSocketTestCase):
         client, remote = await self.connect(server)
         await client.close()
         self.assertTrue(await until(lambda: self._isClosed(remote)))
-        closed = []
+        closed: list[int] = []
         await remote.onClose(lambda: closed.append(1))
         self.assertEqual(closed, [1])
 
@@ -45,8 +45,8 @@ class WebSocketOnCloseTests(WebSocketTestCase):
         # A failing callback registered after closing is contained as well
         await client.onClose(fail)
 
-    def _isClosed(self, connection) -> bool:
-        return connection._clientConnection is None
+    def _isClosed(self, connection: WebSocketConnection) -> bool:
+        return connection._clientConnection is None # pyright: ignore[reportPrivateUsage]
 
 
 class UdpOnCloseTests(IsolatedAsyncioTestCase):
@@ -60,7 +60,7 @@ class UdpOnCloseTests(IsolatedAsyncioTestCase):
 
     async def testCallbackRunsOnceOnClose(self):
         connection = await self.connection()
-        closed = []
+        closed: list[int] = []
         await connection.onClose(lambda: closed.append(1))
         await connection.close()
         await connection.close()
@@ -69,7 +69,7 @@ class UdpOnCloseTests(IsolatedAsyncioTestCase):
     async def testCallbackRegisteredAfterCloseRunsImmediately(self):
         connection = await self.connection()
         await connection.close()
-        closed = []
+        closed: list[int] = []
         await connection.onClose(lambda: closed.append(1))
         self.assertEqual(closed, [1])
 
@@ -86,9 +86,7 @@ class UdpOnCloseTests(IsolatedAsyncioTestCase):
 
 
 async def _closeSocket(sock: UdpSocket) -> None:
-    result = sock.close()
-    if asyncio.iscoroutine(result):
-        await result
+    sock.close()
 
 
 class FakeStream(StreamConnection):
@@ -98,10 +96,10 @@ class FakeStream(StreamConnection):
         self.open = True
         self.callback = None
 
-    def send(self, bytes):
+    def send(self, bytes: bytes):
         return CompletedRequest()
 
-    def setReceiver(self, receiver):
+    def setReceiver(self, receiver: StreamReceiver | None):
         return CompletedRequest()
 
     async def getReceiver(self):
@@ -117,7 +115,7 @@ class FakeStream(StreamConnection):
                 self.callback()
         return CompletedRequest()
 
-    def onClose(self, perform):
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
         if not self.open:
             if perform is not None:
                 perform()
@@ -131,7 +129,7 @@ class DecodedOnCloseTests(IsolatedAsyncioTestCase):
     async def testStreamWrapperPassesTheCallbackOn(self):
         stream = FakeStream()
         decoded = await DecodedStream.create(stream, SyncByteLengthFraming())
-        closed = []
+        closed: list[int] = []
         await decoded.onClose(lambda: closed.append(1))
         await decoded.close()
         self.assertEqual(closed, [1])
@@ -140,12 +138,12 @@ class DecodedOnCloseTests(IsolatedAsyncioTestCase):
         stream = FakeStream()
         decoded = await DecodedStream.create(stream, SyncByteLengthFraming())
         await decoded.close()
-        closed = []
+        closed: list[int] = []
         await decoded.onClose(lambda: closed.append(1))
         self.assertEqual(closed, [1])
 
     async def testMessageWrapperRunsCallbackRegisteredAfterClose(self):
-        class Encoding:
+        class Encoding(MessageEncoding):
             def encode(self, message: Message) -> bytes:
                 return b""
 
@@ -156,6 +154,6 @@ class DecodedOnCloseTests(IsolatedAsyncioTestCase):
         frames = await DecodedStream.create(stream, SyncByteLengthFraming())
         decoded = await DecodedConnection.create(frames, Encoding())
         await decoded.close()
-        closed = []
+        closed: list[int] = []
         await decoded.onClose(lambda: closed.append(1))
         self.assertEqual(closed, [1])

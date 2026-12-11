@@ -3,7 +3,7 @@ import unittest
 from soil.logging.level import LogLevel
 from soil.logging.logger import Logger
 from soil.logging.optional import OptionalLogger
-from soil.requests import CompletedRequest
+from soil.requests import CompletedRequest, Request
 
 
 class StubLogger(Logger):
@@ -11,10 +11,10 @@ class StubLogger(Logger):
 
     def __init__(self, level: LogLevel = LogLevel.WARNING):
         self.level = level
-        self.messages = []
-        self.childComponents = []
+        self.messages: list[tuple[LogLevel, str]] = []
+        self.childComponents: list[str] = []
 
-    def setLevel(self, level: LogLevel) -> object:
+    def setLevel(self, level: LogLevel) -> Request:
         self.level = level
         return CompletedRequest()
 
@@ -25,7 +25,7 @@ class StubLogger(Logger):
         self.childComponents.append(component)
         return StubLogger(level=self.level)
 
-    def log(self, level: LogLevel, message: str, *args: object) -> object:
+    def log(self, level: LogLevel, message: str, *args: object) -> Request:
         self.messages.append((level, message))
         return CompletedRequest()
 
@@ -64,9 +64,8 @@ class TestOptionalLogger(unittest.IsolatedAsyncioTestCase):
         child = wrapper.childLogger("sub")
 
         self.assertIsInstance(child, OptionalLogger)
+        if not isinstance(child, OptionalLogger): return
         self.assertIsNone(child.getLogger())
-
-
 
     async def test_SetAndGetLogger(self):
         wrapper = OptionalLogger()
@@ -115,8 +114,6 @@ class TestOptionalLogger(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(logger.childComponents, ["sub"])
         self.assertEqual(await child.getLevel(), LogLevel.ERROR)
-
-
 
     async def test_LoggerCanBeSetLater(self):
         wrapper = OptionalLogger()

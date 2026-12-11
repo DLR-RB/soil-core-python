@@ -66,7 +66,7 @@ class ReduceTests(unittest.TestCase):
         self.assertEqual(paths(rules.reduce(SampleTree([Sample(1)]), Path.of("a", "b", "c"))), [])
 
     def testReduceAgreesWithIsSubscribed(self):
-        cases = [
+        cases: list[list[tuple[str, list[str], int | None]]] = [
             [("i", ["a"], None)],
             [("i", ["a"], 0)],
             [("i", ["a"], 1)],

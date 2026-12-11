@@ -1,12 +1,12 @@
 """Helpers shared by the specification conformance tests."""
 
 import asyncio
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from soil.data import Path, Sample, Timestamp
-from soil.messaging import Message, MessageConnection
-from soil.requests import CompletedRequest
+from soil.messaging import Message, MessageConnection, MessageReceiver
+from soil.requests import CompletedRequest, Request
 
 from ..util import SoilAsyncTest
 
@@ -45,7 +45,7 @@ class FakeMessageConnection(MessageConnection):
         self.sent.append(message)
         return CompletedRequest()
 
-    def setReceiver(self, receiver):
+    def setReceiver(self, receiver: MessageReceiver | None):
         self.receiver = receiver
         return CompletedRequest()
 
@@ -59,7 +59,7 @@ class FakeMessageConnection(MessageConnection):
         self.open = False
         return CompletedRequest()
 
-    def onClose(self, perform):
+    def onClose(self, perform: Callable[[], None] | None) -> Request:
         return CompletedRequest()
 
     async def deliver(self, message: Message) -> None:

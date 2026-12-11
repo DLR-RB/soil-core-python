@@ -3,8 +3,12 @@
 import asyncio
 
 from soil.components import Receiver
-from soil.connection import HostedObservable, HostedObservableStorage, RemoteObservableStorage
-from soil.data import Path, Sample, Value
+from soil.connection import (
+    HostedObservable,
+    HostedObservableStorage,
+    RemoteObservableStorage,
+)
+from soil.data import Path, Sample, SampleTree, Value
 from soil.messaging import Message, MessageType
 from soil.requests import CompletedRequest
 from soil.storage import InMemoryStorage, ObservingStorage
@@ -14,9 +18,9 @@ from .helpers import FakeMessageConnection, P, SpecTest, T, settle, values
 
 class Collector(Receiver):
     def __init__(self):
-        self.received = []
+        self.received: list[tuple[Path, SampleTree]] = []
 
-    def accept(self, tree, path=Path()):
+    def accept(self, tree: SampleTree, path: Path = Path()):
         self.received.append((path, tree))
         return CompletedRequest()
 

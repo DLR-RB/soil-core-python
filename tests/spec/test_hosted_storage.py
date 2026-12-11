@@ -34,11 +34,11 @@ class NoAcknowledgementTests(SpecTest):
         count = 0
         one, two = FakeMessageConnection(), FakeMessageConnection()
 
-        def wire(source, target):
-            def send(message):
+        def wire(source: FakeMessageConnection, target: FakeMessageConnection):
+            def send(message: Message):
                 nonlocal count
                 count += 1
-                if count < 200:
+                if count < 200 and target.receiver is not None:
                     target.receiver.acceptMessage(message)
                 return source.__class__.send(source, message)
             source.send = send

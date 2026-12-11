@@ -9,10 +9,11 @@ from soil.interfaces.tcp import TcpSocketClient, TcpSocketServer
 from soil.messaging import Message
 from soil.requests import CompletedRequest, Request
 from soil.storage import InMemoryStorage, ObservingStorage
+from soil.stream import StreamConnection
 
 
 # -- Server: a storage that can be subscribed to -- #
-async def handle_server_connection(connection):
+async def handle_server_connection(connection: StreamConnection):
     framed = await connection.apply(SyncByteLengthFraming())
     decoded = await framed.apply(JsonEncoding())
     storage = ObservingStorage(InMemoryStorage())
@@ -26,7 +27,7 @@ async def handle_server_connection(connection):
 # -- Client: collect updates that match the subscription -- #
 class UpdateCollector(Receiver):
     def __init__(self):
-        self.values = []
+        self.values: list[str] = []
 
     def accept(self, tree: SampleTree, path: Path = Path()) -> Request:
         node = tree.existingNode(Path.of("weather", "temperature"))
@@ -41,7 +42,7 @@ class UpdateCollector(Receiver):
 async def main():
     server = TcpSocketServer(port=0)
 
-    async def handle_connection(connection):
+    async def handle_connection(connection: StreamConnection):
         await handle_server_connection(connection)
 
     server.onConnection(handle_connection)

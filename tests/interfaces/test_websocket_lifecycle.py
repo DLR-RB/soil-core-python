@@ -60,7 +60,7 @@ class WebSocketTestCase(IsolatedAsyncioTestCase):
         self.addAsyncCleanup(server.close)
         return server
 
-    async def connect(self, server: WebSocketServer, path: str | None = None, receiver=None):
+    async def connect(self, server: WebSocketServer, path: str | None = None, receiver: FrameReceiver | None = None):
         count = len(self.accepted)
         client = await WebSocketClient(host="127.0.0.1", port=server.port, path=path).connect(receiver)
         self.addAsyncCleanup(_closeQuietly, client)
@@ -109,7 +109,7 @@ class WebSocketConnectionTests(WebSocketTestCase):
     async def testRemoteCloseIsDetectedAndRunsOnClose(self):
         server = await self.startServer()
         client, remote = await self.connect(server)
-        closed = []
+        closed: list[int] = []
         await remote.onClose(lambda: closed.append(1))
         await client.close()
         self.assertTrue(await until(lambda: closed == [1]))
@@ -118,7 +118,7 @@ class WebSocketConnectionTests(WebSocketTestCase):
     async def testCloseIsIdempotentAndRunsOnCloseOnce(self):
         server = await self.startServer()
         client, _ = await self.connect(server)
-        closed = []
+        closed: list[int] = []
         await client.onClose(lambda: closed.append(1))
         self.assertTrue(await client.isOpen())
         await client.close()

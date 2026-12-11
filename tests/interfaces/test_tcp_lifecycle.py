@@ -3,6 +3,8 @@
 import asyncio
 import socket
 from collections.abc import Callable
+from types import CoroutineType
+from typing import Any
 from unittest import IsolatedAsyncioTestCase
 
 from soil.interfaces.tcp import TcpSocketClient, TcpSocketConnection, TcpSocketServer
@@ -73,16 +75,16 @@ class RecordingLogger(Logger):
         super().__init__()
         self.messages: list[str] = []
 
-    def setLevel(self, level):
+    def setLevel(self, level: LogLevel):
         return CompletedRequest()
 
     async def getLevel(self):
         return LogLevel.TRACE
 
-    def childLogger(self, component):
+    def childLogger(self, component: str):
         return self
 
-    def log(self, level, message, *args):
+    def log(self, level: LogLevel, message: str, *args: object):
         self.messages.append(message)
         return CompletedRequest()
 
@@ -135,7 +137,7 @@ class TcpConnectionTests(Pair):
 
     async def testRemoteCloseIsDetectedAndRunsOnClose(self):
         client, server = await self.connect()
-        closed = []
+        closed: list[int] = []
         await server.onClose(lambda: closed.append(1))
         await client.close()
         self.assertTrue(await until(lambda: closed == [1]))
@@ -143,7 +145,7 @@ class TcpConnectionTests(Pair):
 
     async def testCloseIsIdempotentAndRunsOnCloseOnce(self):
         client, _ = await self.connect()
-        closed = []
+        closed: list[int] = []
         await client.onClose(lambda: closed.append(1))
         await client.close()
         await client.close()
@@ -153,7 +155,7 @@ class TcpConnectionTests(Pair):
     async def testOnCloseOnAClosedConnectionRunsImmediately(self):
         client, _ = await self.connect()
         await client.close()
-        closed = []
+        closed: list[int] = []
         await client.onClose(lambda: closed.append(1))
         self.assertEqual(closed, [1])
 
@@ -183,7 +185,7 @@ class TcpConnectionTests(Pair):
         client, server = await self.connect()
         logger = RecordingLogger()
         server.setLogger(logger)
-        closed = []
+        closed: list[int] = []
         await server.onClose(lambda: closed.append(1))
         await server.setReceiver(Failing())
         await client.send(b"x")
@@ -225,7 +227,7 @@ class TcpServerTests(Pair):
 
     async def testStopClosesActiveClients(self):
         client, server = await self.connect()
-        closed = []
+        closed: list[int] = []
         await client.onClose(lambda: closed.append(1))
         self.assertTrue(await self.server.stop())
         self.assertFalse(self.server.isRunning())
@@ -273,7 +275,7 @@ class TcpServerTests(Pair):
 
     async def testManyClientsAreAcceptedIndependently(self):
         pairs = [await self.connect() for _ in range(5)]
-        received = []
+        received: list[Bytes] = []
         for index, (_, server) in enumerate(pairs):
             sink = Bytes()
             received.append(sink)
@@ -287,7 +289,7 @@ async def _count(server: TcpSocketServer, expected: int) -> bool:
     return await server.numberOfActiveConnections() == expected
 
 
-async def until_async(check: Callable, timeout: float = 3.0) -> bool:
+async def until_async(check: Callable[[], CoroutineType[Any, Any, bool]], timeout: float = 3.0) -> bool:
     loop = asyncio.get_running_loop()
     end = loop.time() + timeout
     while loop.time() < end:

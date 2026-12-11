@@ -14,7 +14,7 @@ class Collector(Receiver):
     def __init__(self):
         self.received: list[tuple[Path, SampleTree]] = []
 
-    def accept(self, tree, path=Path()):
+    def accept(self, tree: SampleTree, path: Path = Path()):
         self.received.append((path, tree))
         return CompletedRequest()
 
@@ -44,7 +44,7 @@ class ObservingStorageTests(SpecTest):
         storage = ObservingStorage(InMemoryStorage())
 
         class Echo(Receiver):
-            def accept(self, tree, path=Path()):
+            def accept(self, tree: SampleTree, path: Path = Path()):
                 return storage.acceptValue(Value(2), P("out"), T(1))
 
         await storage.setReceiver(Echo())

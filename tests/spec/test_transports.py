@@ -3,21 +3,28 @@
 import asyncio
 import inspect
 import socket
+from collections.abc import Callable
+from typing import Any
 
+from soil.components import Connection
 from soil.connection import ReconnectingConnection
 from soil.encoding.json import JsonEncoding
 from soil.framing import FrameReceiver, SyncByteLengthFraming
-from soil.interfaces.tcp import TcpSocketClient, TcpSocketServer
-from soil.interfaces.udp import UdpSocket
-from soil.interfaces.websocket import WebSocketClient, WebSocketServer
+from soil.interfaces.tcp import TcpSocketClient, TcpSocketConnection, TcpSocketServer
+from soil.interfaces.udp import UdpConnection, UdpSocket
+from soil.interfaces.websocket import (
+    WebSocketClient,
+    WebSocketConnection,
+    WebSocketServer,
+)
 from soil.messaging import Message
-from soil.requests import CompletedRequest
-from soil.stream import DecodedStream
+from soil.requests import CompletedRequest, Request
+from soil.stream import DecodedStream, StreamReceiver
 
 from .helpers import FakeMessageConnection, P, SpecTest, settle
 
 
-async def until(condition, timeout: float = 5.0) -> bool:
+async def until(condition: Callable[[], bool], timeout: float = 5.0) -> bool:
     loop = asyncio.get_running_loop()
     end = loop.time() + timeout
     while loop.time() < end:
@@ -31,7 +38,7 @@ async def stopAsync(connection: ReconnectingConnection) -> None:
     connection.stop()
 
 
-async def closeAsync(closable) -> None:
+async def closeAsync(closable: Connection | UdpSocket) -> None:
     await closable.close() if inspect.iscoroutinefunction(closable.close) else closable.close()
 
 
@@ -47,9 +54,9 @@ class Frames(FrameReceiver):
 class ReconnectOverRealTransportTests(SpecTest):
 
     async def testTcpReconnectsAfterTheServerClosesTheConnection(self):
-        accepted = []
+        accepted: list[TcpSocketConnection] = []
 
-        async def onConnection(connection):
+        async def onConnection(connection: TcpSocketConnection):
             accepted.append(connection)
 
         server = TcpSocketServer(host="127.0.0.1", port=0)
@@ -70,9 +77,9 @@ class ReconnectOverRealTransportTests(SpecTest):
         self.assertTrue(await until(lambda: len(accepted) == 2), "client did not reconnect")
 
     async def testWebSocketReconnectsAfterTheServerClosesTheConnection(self):
-        accepted = []
+        accepted: list[WebSocketConnection] = []
 
-        async def onConnection(connection):
+        async def onConnection(connection: WebSocketConnection):
             accepted.append(connection)
 
         server = WebSocketServer(host="127.0.0.1", port=0)
@@ -92,9 +99,9 @@ class ReconnectOverRealTransportTests(SpecTest):
         self.assertTrue(await until(lambda: len(accepted) == 2), "client did not reconnect")
 
     async def testIsOpenIsFalseAfterClose(self):
-        accepted = []
+        accepted: list[TcpSocketConnection] = []
 
-        async def onConnection(connection):
+        async def onConnection(connection: TcpSocketConnection):
             accepted.append(connection)
 
         server = TcpSocketServer(host="127.0.0.1", port=0)
@@ -102,7 +109,7 @@ class ReconnectOverRealTransportTests(SpecTest):
         await server.start()
         self.addAsyncCleanup(server.stop)
         stream = await TcpSocketClient("127.0.0.1", server.getLocalPort()).connect()
-        await until(lambda: accepted)
+        await until(lambda: len(accepted) > 0)
         await stream.close()
         self.assertFalse(await stream.isOpen())
 
@@ -128,9 +135,9 @@ class ReconnectQueueTests(SpecTest):
 
     async def testSendFailureDoesNotKillTheTransmitTask(self):
         failing = FakeMessageConnection()
-        calls = []
+        calls: list[Message] = []
 
-        def send(message):
+        def send(message: Message):
             calls.append(message)
             if len(calls) == 1:
                 raise RuntimeError("boom")
@@ -155,9 +162,9 @@ class ReconnectQueueTests(SpecTest):
 class BufferBeforeReceiverTests(SpecTest):
 
     async def testWebSocketBuffersFramesUntilReceiverIsSet(self):
-        accepted = []
+        accepted: list[WebSocketConnection] = []
 
-        async def onConnection(connection):
+        async def onConnection(connection: WebSocketConnection):
             accepted.append(connection)
 
         server = WebSocketServer(host="127.0.0.1", port=0)
@@ -166,7 +173,7 @@ class BufferBeforeReceiverTests(SpecTest):
         self.addAsyncCleanup(server.close)
         client = await WebSocketClient(host="127.0.0.1", port=server.port).connect()
         self.addAsyncCleanup(closeAsync, client)
-        await until(lambda: accepted)
+        await until(lambda: len(accepted) > 0)
         await client.send(b"one")
         await client.send(b"two")
         await settle(0.2)
@@ -181,9 +188,9 @@ class BufferBeforeReceiverTests(SpecTest):
         class FakeStream(StreamConnection):
             def __init__(self):
                 self.receiver = None
-            def send(self, bytes):
+            def send(self, bytes: bytes):
                 return CompletedRequest()
-            def setReceiver(self, receiver):
+            def setReceiver(self, receiver: StreamReceiver | None):
                 self.receiver = receiver
                 return CompletedRequest()
             async def getReceiver(self):
@@ -192,13 +199,14 @@ class BufferBeforeReceiverTests(SpecTest):
                 return True
             def close(self):
                 return CompletedRequest()
-            def onClose(self, perform):
+            def onClose(self, perform: Callable[[], None] | None) -> Request:
                 return CompletedRequest()
 
         fake = FakeStream()
         framing = SyncByteLengthFraming()
         decoded = await DecodedStream.create(fake, framing)
-        await fake.receiver.acceptBytes(await framing.encodeForStream(b"early"))
+        if fake.receiver is not None:
+            await fake.receiver.acceptBytes(await framing.encodeForStream(b"early"))
         await settle()
         frames = Frames()
         await decoded.setReceiver(frames)
@@ -208,7 +216,7 @@ class BufferBeforeReceiverTests(SpecTest):
 
 class UdpTests(SpecTest):
 
-    async def open(self, **kwargs) -> tuple[UdpSocket, int]:
+    async def open(self, **kwargs: Any) -> tuple[UdpSocket, int]:
         sock = UdpSocket(0, **kwargs)
         await sock.ready()
         self.addAsyncCleanup(closeAsync, sock)
@@ -219,7 +227,7 @@ class UdpTests(SpecTest):
         server, port = await self.open(maximumPayloadLength=4)
         frames = Frames()
 
-        async def onConnection(connection):
+        async def onConnection(connection: UdpConnection):
             await connection.setReceiver(frames)
 
         server.onConnection(onConnection)
@@ -232,9 +240,9 @@ class UdpTests(SpecTest):
 
     async def testClosedConnectionIsReplacedOnNextDatagram(self):
         server, port = await self.open()
-        seen = []
+        seen: list[UdpConnection] = []
 
-        async def onConnection(connection):
+        async def onConnection(connection: UdpConnection):
             seen.append(connection)
             await connection.setReceiver(Frames())
 
@@ -242,7 +250,7 @@ class UdpTests(SpecTest):
         raw = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.addCleanup(raw.close)
         raw.sendto(b"a", ("127.0.0.1", port))
-        await until(lambda: seen)
+        await until(lambda: len(seen) > 0)
         await seen[0].close()
         raw.sendto(b"b", ("127.0.0.1", port))
         self.assertTrue(await until(lambda: len(seen) == 2))
@@ -258,9 +266,9 @@ class OversizedFrameTests(SpecTest):
         from soil.stream import StreamConnection
 
         class Sink(StreamConnection):
-            def send(self, bytes):
+            def send(self, bytes: bytes):
                 return CompletedRequest()
-            def setReceiver(self, receiver):
+            def setReceiver(self, receiver: StreamReceiver | None):
                 return CompletedRequest()
             async def getReceiver(self):
                 return None
@@ -268,7 +276,7 @@ class OversizedFrameTests(SpecTest):
                 return True
             def close(self):
                 return CompletedRequest()
-            def onClose(self, perform):
+            def onClose(self, perform: Callable[[], None] | None) -> Request:
                 return CompletedRequest()
 
         decoded = await DecodedStream.create(Sink(), SyncByteLengthFraming(maxPayloadLength=4))
