@@ -1,11 +1,12 @@
 from typing import override
 
 from ..requests import AsyncRequest, CompletedRequest, Request
+from .container import LogContainer
 from .level import LogLevel
 from .logger import Logger
 
 
-class OptionalLogger(Logger):
+class OptionalLogger(Logger, LogContainer):
     """
     A convenience wrapper to better work with nullable loggers
     """

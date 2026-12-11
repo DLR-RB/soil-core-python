@@ -2,12 +2,12 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
-from ...logging import Logger, OptionalLogger
+from ...logging import Logger, LoggerProvider
 from ...utils import ActorClosedError
 from .connection import TcpSocketConnection
 
 
-class TcpSocketServer:
+class TcpSocketServer(LoggerProvider):
     """
     TCP server exposing each connection as a StreamConnection
     """
@@ -19,6 +19,8 @@ class TcpSocketServer:
         :param port: The local port to use for the server.
         :param logger: The logger to use for internal messages and issues.
         """
+        LoggerProvider.__init__(self, logger)
+
         self._requestedHost = host
         self._requestedPort = port
         self._server: asyncio.base_events.Server | None = None
@@ -26,10 +28,6 @@ class TcpSocketServer:
 
         #: The consumer of new incoming connections
         self._connectionListener: Callable[[TcpSocketConnection], Awaitable[None]] | None = None
-
-        #: The logger to use for internal messages
-        self._log = OptionalLogger()
-        self._log.setLogger(logger)
 
         self._serverTask: asyncio.Task[None] | None = None
         self._started = asyncio.Event()
@@ -43,22 +41,6 @@ class TcpSocketServer:
     async def numberOfActiveConnections(self) -> int:
         await self._clearClosedConnections()
         return self.numberOfConnections
-
-    def getLogger(self) -> Logger | None:
-        """
-        Get the current logger.
-
-        :return: The currently used logger.
-        """
-        return self._log.getLogger()
-
-    def setLogger(self, logger: Logger | None) -> None:
-        """
-        Set the logger for internal messages.
-
-        :param logger: The new logger to use.
-        """
-        self._log.setLogger(logger)
 
     def getLocalPort(self) -> int:
         """
@@ -133,10 +115,10 @@ class TcpSocketServer:
 
     async def _startTask(self) -> asyncio.Task[None] | None:
         if self.isRunning():
-            self._log.info("Server is already running")
+            self.log.info("Server is already running")
             return None
 
-        self._log.info(f"Starting server on port {self._requestedPort}")
+        self.log.info(f"Starting server on port {self._requestedPort}")
 
         try:
             self._server = await asyncio.start_server(
@@ -145,7 +127,7 @@ class TcpSocketServer:
                 port=self._requestedPort,
             )
         except Exception as exc:
-            self._log.error(
+            self.log.error(
                 f"Failed to start on port {self._requestedPort}: {exc}"
             )
             return None
@@ -153,7 +135,7 @@ class TcpSocketServer:
         self._running = True
         self._started.set()
 
-        self._log.info("Waiting for connections")
+        self.log.info("Waiting for connections")
 
         # Equivalent to starting a virtual thread.
         return asyncio.create_task(self._serve())
@@ -178,7 +160,7 @@ class TcpSocketServer:
 
         except Exception as exc:
             if self.isRunning():
-                self._log.error(f"Failed while serving: {exc}")
+                self.log.error(f"Failed while serving: {exc}")
 
         finally:
             self._running = False
@@ -190,12 +172,12 @@ class TcpSocketServer:
         writer: asyncio.StreamWriter,
     ) -> None:
         peer = writer.get_extra_info("peername")
-        self._log.info(f"New connection from {peer}")
+        self.log.info(f"New connection from {peer}")
 
         connection = TcpSocketConnection(
             reader,
             writer,
-            logger=self._log.getLogger(),
+            logger=self.getLogger(),
         )
 
         # Track the connection to close it when the server shuts down
@@ -205,7 +187,7 @@ class TcpSocketServer:
         if self._connectionListener is not None:
             await self._connectionListener(connection)
         else:
-            self._log.warning("No handler registered for new connection")
+            self.log.warning("No handler registered for new connection")
 
     async def stop(self) -> bool:
         """
@@ -214,25 +196,25 @@ class TcpSocketServer:
         :return: True if the server was stopped or has been stopped.
         """
         if not self.isRunning():
-            self._log.warning("Server is already stopped")
+            self.log.warning("Server is already stopped")
             return True
 
         self._running = False
 
         if self._server is not None:
             try:
-                self._log.info("Closing socket")
+                self.log.info("Closing socket")
                 self._server.close()
                 await self._cancelConnections()
                 # Note: self._server may be set null by another task
                 if self._server is not None: # pyright: ignore[reportUnnecessaryComparison]
                     await self._server.wait_closed()
             except Exception as e:
-                self._log.warning(f"Failed to close server socket: {e}")
+                self.log.warning(f"Failed to close server socket: {e}")
                 print(f"Failed to close server: {e}")
                 return False
 
-            self._log.info("Socket closed")
+            self.log.info("Socket closed")
 
         if self._serverTask is not None:
             self._serverTask.cancel()
@@ -241,7 +223,7 @@ class TcpSocketServer:
 
         self._server = None
 
-        self._log.info("Server stopped")
+        self.log.info("Server stopped")
         return True
 
     async def _clearClosedConnections(self):

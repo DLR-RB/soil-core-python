@@ -13,13 +13,13 @@ from collections.abc import Callable
 from contextlib import suppress
 from typing import override
 
-from ...logging import Logger, NoLogger
+from ...logging import Logger, LoggerProvider
 from ...requests import CompletedRequest, Request
 from ...stream import StreamConnection, StreamReceiver
 from ...utils import Actor, ActorClosedError, queuedAsync, synchronized
 
 
-class TcpSocketConnection(Actor, StreamConnection):
+class TcpSocketConnection(Actor, StreamConnection, LoggerProvider):
     """
     A connection over a TCP socket
     """
@@ -35,6 +35,7 @@ class TcpSocketConnection(Actor, StreamConnection):
         self.uniqueId: int = random.getrandbits(64)
 
         Actor.__init__(self)
+        LoggerProvider.__init__(self, logger)
 
         #: The wrapped TCP socket connection
         self._reader = reader
@@ -55,20 +56,9 @@ class TcpSocketConnection(Actor, StreamConnection):
         #: The callback to execute when the connection is closed
         self._onClose: Callable[[], None] | None = None
 
-        #: The logger to use for internal errors
-        self.log: Logger = logger if logger is not None else NoLogger()
-
         self._dispatchQueue: Queue[bytes] = Queue()
         self._readTask: Task[None] = create_task(self._startReading(), name=f"tcp-read-{self.uniqueId}")
         self._dispatchTask: Task[None] = create_task(self._startDispatching(), name=f"tcp-dispatch-{self.uniqueId}")
-
-    def setLogger(self, logger: Logger) -> None:
-        """
-        Set the logger for internal errors (read, write, or close)
-
-        :param logger: The logger to use.
-        """
-        self.log = logger
 
     @override
     @synchronized
