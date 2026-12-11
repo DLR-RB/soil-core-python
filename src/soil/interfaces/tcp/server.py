@@ -211,7 +211,6 @@ class TcpSocketServer(LoggerProvider):
                     await self._server.wait_closed()
             except Exception as e:
                 self.log.warning(f"Failed to close server socket: {e}")
-                print(f"Failed to close server: {e}")
                 return False
 
             self.log.info("Socket closed")

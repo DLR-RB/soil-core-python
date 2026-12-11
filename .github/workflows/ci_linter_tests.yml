@@ -10,7 +10,6 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     container: python:3.12
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Run ruff
@@ -18,9 +17,22 @@ jobs:
           python -m pip install --user --upgrade uv
           python -m uv tool run ruff check .
 
-  test:
+  typecheck:
     runs-on: ubuntu-latest
     container: python:3.12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run pyright
+        run: |
+          python -m pip install --user --upgrade uv
+          python -m uv run pyright
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13"]
+    container: python:${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up uv
@@ -37,5 +49,5 @@ jobs:
           echo "### Coverage: $COV" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: coverage-report
+          name: coverage-report-${{ matrix.python-version }}
           path: coverage.xml

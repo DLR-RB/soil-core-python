@@ -4,6 +4,9 @@ from struct import pack
 from ...data import Path, Sample, SampleTree, Timestamp, Value, ValueType
 from ...messaging import Message, MessageType
 
+_Bytes = bytes
+""" Alias, since `MessageEncoder.bytes` shadows the builtin inside the class body """
+
 
 def encodeMessage(message: Message) -> bytes:
     """
@@ -34,7 +37,7 @@ class MessageEncoder:
     def bytes(self) -> bytes:
         return bytes(self.buffer)
 
-    def encode(self, message: Message) -> bytes:
+    def encode(self, message: Message) -> _Bytes:
         self.encodeHeader(message)
         self.encodePath(message.path)
         if message.type == MessageType.DATA:
@@ -126,7 +129,7 @@ class MessageEncoder:
     def encodeString(self, value: str) -> None:
         self.encodeData(value.encode())
 
-    def encodeData(self, value: bytes) -> None:
+    def encodeData(self, value: _Bytes) -> None:
         self.encodeUnsignedInt(len(value))
         self.buffer.extend(value)
 

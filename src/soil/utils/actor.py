@@ -1,3 +1,4 @@
+import logging
 from asyncio import (
     CancelledError,
     Future,
@@ -23,6 +24,8 @@ if TYPE_CHECKING:
     from types import CoroutineType
 
 from ..requests import FutureRequest, Request
+
+_log = logging.getLogger(__name__)
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -68,7 +71,7 @@ class Actor:
             except CancelledError:
                 return
             except Exception as e:
-                print(f"Actor: Failed to get next task ({type(e)}): {e}")
+                _log.error("Actor: Failed to get next task (%s): %s", type(e).__name__, e)
                 return
             if isinstance(item, _StopSentinel):
                 self._failAllPendingWork()
@@ -76,11 +79,6 @@ class Actor:
             work, future = item
             try:
                 result = await work()
-                # TODO: Fix type annotations properly
-                try:
-                    result = await result
-                except Exception: # noqa: S110 -- future already completed, nothing to report
-                    pass
             except CancelledError:
                 future.cancel()
                 self._failAllPendingWork()

@@ -8,6 +8,18 @@ version = "0.1.0"
 description = "The core implementation of the SOIL principles"
 readme = "Readme.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE.txt", "NOTICE.txt"]
+keywords = ["soil", "telemetry", "monitoring", "control", "messaging"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Framework :: AsyncIO",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Typing :: Typed",
+]
 
 authors = [
   {name = "Christoph Hagen", email = "christoph.hagen@dlr.de"}
@@ -21,7 +33,17 @@ dependencies = [
 dev = [
   "pytest",
   "ruff>=0.17.1",
+  "coverage>=7.16.2",
+  "pyright",
 ]
+
+[project.urls]
+Documentation = "https://github.com/DLR-RB/soil-documentation"
+Repository = "https://github.com/DLR-RB/soil-core-python"
+Changelog = "https://github.com/DLR-RB/soil-core-python/blob/main/CHANGELOG.md"
+
+[tool.setuptools.package-data]
+"soil" = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -53,4 +75,9 @@ source = ["soil"]
 [dependency-groups]
 dev = [
     "coverage>=7.16.2",
+    "pyright",
 ]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.12"

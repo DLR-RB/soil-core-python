@@ -201,3 +201,85 @@ class TestReConnection(unittest.IsolatedAsyncioTestCase):
         await self.waitUntil(lambda: len(connection2.sent) == 1)
 
 
+
+
+class TestReConnectionQueue(unittest.IsolatedAsyncioTestCase):
+
+    @staticmethod
+    def message(i: int) -> Message:
+        return Message.tree(SampleTree([Sample(Value(i))]), Path("a"))
+
+    async def test_InvalidArguments(self):
+        async def connect():
+            return None
+        with self.assertRaises(ValueError):
+            ReconnectingConnection(connect, maxQueueSize=0)
+        with self.assertRaises(ValueError):
+            ReconnectingConnection(connect, maxQueueAge=0)
+        with self.assertRaises(ValueError):
+            ReconnectingConnection(connect, retryBackoff=0.5)
+
+    async def test_QueueDropsOldestOnOverflow(self):
+        connection = MockConnection()
+        ready = False
+
+        async def connect():
+            return connection if ready else None
+
+        re_con = ReconnectingConnection(connect, retryInterval=0.01, maxQueueSize=2)
+        self.addAsyncCleanup(re_con.stop)
+
+        messages = [self.message(i) for i in range(4)]
+        re_con.start()
+        for m in messages:
+            re_con.send(m)
+        await sleep(0.05)
+        # One message may be held in flight, the rest is bounded by the queue size
+        self.assertLessEqual(re_con.queuedMessageCount, 2)
+
+        ready = True
+        for _ in range(200):
+            if connection.sent:
+                break
+            await sleep(0.01)
+        await sleep(0.1)
+        # The newest messages survive, the oldest were dropped
+        self.assertIs(connection.sent[-1], messages[-1])
+        self.assertLessEqual(len(connection.sent), 3)
+        self.assertNotIn(messages[0], connection.sent)
+
+    async def test_ExpiredMessagesAreDropped(self):
+        connection = MockConnection()
+        ready = False
+
+        async def connect():
+            return connection if ready else None
+
+        re_con = ReconnectingConnection(connect, retryInterval=0.01, maxQueueAge=0.05)
+        self.addAsyncCleanup(re_con.stop)
+        re_con.start()
+
+        old = self.message(1)
+        re_con.send(old)
+        await sleep(0.2)
+        ready = True
+        for _ in range(300):
+            if connection.hasReceiver:
+                break
+            await sleep(0.01)
+        fresh = self.message(2)
+        re_con.send(fresh)
+        await sleep(0.1)
+        self.assertEqual(connection.sent, [fresh])
+
+    async def test_RetryIntervalBacksOff(self):
+        async def connect():
+            return None
+
+        re_con = ReconnectingConnection(
+            connect, retryInterval=1.0, retryBackoff=2.0, maxRetryInterval=5.0)
+        delays = []
+        for failures in range(1, 6):
+            re_con._failedAttempts = failures  # pyright: ignore[reportPrivateUsage]
+            delays.append(re_con._currentRetryInterval())  # pyright: ignore[reportPrivateUsage]
+        self.assertEqual(delays, [1.0, 2.0, 4.0, 5.0, 5.0])

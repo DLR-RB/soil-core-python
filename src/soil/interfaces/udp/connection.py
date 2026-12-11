@@ -1,4 +1,5 @@
 from asyncio import DatagramTransport
+from collections import deque
 from collections.abc import Callable
 from contextlib import suppress
 from typing import override
@@ -22,6 +23,8 @@ class UdpConnection(Actor, FrameConnection):
         self,
         transport: DatagramTransport,
         remote: tuple[str, int],
+        maxPendingFrames: int = 1000,
+        onRelease: Callable[['UdpConnection'], None] | None = None,
     ) -> None:
         """
         Create a UDP connection.
@@ -30,11 +33,16 @@ class UdpConnection(Actor, FrameConnection):
 
         :param transport: The shared datagram transport.
         :param remote: The address of the remote.
+        :param maxPendingFrames: The maximum number of frames buffered while no
+                                 receiver is set. The oldest frames are dropped first.
+        :param onRelease: Called once when the connection closes, so that the
+                          creating socket can forget about it.
         """
         super().__init__()
 
-        self._pending_frames: list[bytes] = []
-        
+        self._pending_frames: deque[bytes] = deque(maxlen=maxPendingFrames)
+        self._onRelease = onRelease
+
         #: The shared datagram transport, provided by a UdpSocket instance
         self._transport = transport
 
@@ -55,8 +63,6 @@ class UdpConnection(Actor, FrameConnection):
         can remain open even if one connection has been closed manually.
         """
         self._open = True
-
-
 
     # MARK: UDP data flow
 
@@ -105,7 +111,7 @@ class UdpConnection(Actor, FrameConnection):
 
         if receiver is not None:
             while self._pending_frames:
-                frame = self._pending_frames.pop(0)
+                frame = self._pending_frames.popleft()
                 await receiver.acceptFrame(frame)
 
     @override
@@ -153,5 +159,9 @@ class UdpConnection(Actor, FrameConnection):
         perform, self._closeCallback = self._closeCallback, None
         self._runCallback(perform)
 
+        release, self._onRelease = self._onRelease, None
+        if release is not None:
+            with suppress(Exception):
+                release(self)
+
         await self.shutdown()
-        # TODO: Notify UdpSocket that this connection is closed?

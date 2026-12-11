@@ -107,7 +107,7 @@ class DecodedConnection(Actor, MessageConnection, FrameReceiver):
         Only receivers implemented as coroutine functions (which have no request) are awaited.
         """
         try:
-            result = receiver.acceptMessage(message)
+            result: object = receiver.acceptMessage(message)
             if iscoroutine(result):
                 await result
         except Exception as e:

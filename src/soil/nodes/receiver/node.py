@@ -137,5 +137,5 @@ class ReceiverNode(TreeNode, Receiver):
     # MARK: Receiver
 
     @override
-    def accept(self, tree: SampleTree, path: Path) -> Request:
+    def accept(self, tree: SampleTree, path: Path = Path()) -> Request:
         return self.receiver().accept(tree, self.path() + path)
