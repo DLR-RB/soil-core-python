@@ -65,6 +65,15 @@ class Actor:
         """ Indicate if the actor queue is closed """
 
     async def _run(self):
+        try:
+            await self._process()
+        finally:
+            # Whatever the reason for stopping: reject new work and fail queued work,
+            # otherwise callers would await futures that are never completed.
+            self._isClosed = True
+            self._failAllPendingWork()
+
+    async def _process(self):
         while True:
             try:
                 item = await self._queue.get()
@@ -74,14 +83,15 @@ class Actor:
                 _log.error("Actor: Failed to get next task (%s): %s", type(e).__name__, e)
                 return
             if isinstance(item, _StopSentinel):
-                self._failAllPendingWork()
                 return
             work, future = item
+            if future.done():
+                # Caller cancelled the future while it was waiting in the queue
+                continue
             try:
                 result = await work()
             except CancelledError:
                 future.cancel()
-                self._failAllPendingWork()
                 return
             except Exception as e:
                 with suppress(InvalidStateError):
@@ -109,8 +119,9 @@ class Actor:
         """
         if self._isClosed:
             return
-        await self._queue.put(_StopSentinel())
+        # Set the flag first, so concurrent calls can't enqueue behind the sentinel
         self._isClosed = True
+        self._queue.put_nowait(_StopSentinel())
 
     def _submit(self, work: Callable[[], Awaitable[None]]) -> Request:
         """ Create a future with the work item to be done, and put it one the queue. """
