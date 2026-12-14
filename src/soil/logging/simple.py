@@ -4,6 +4,7 @@ from typing import override
 from ..components import Receiver
 from ..data import Path, Timestamp, Value
 from ..requests import AsyncRequest, CompletedRequest, Request
+from .formatting import formatMessage
 from .level import LogLevel
 from .logger import Logger
 
@@ -90,7 +91,7 @@ class SimpleLogger(Logger):
             return CompletedRequest()
 
         if args:
-            message = message % args
+            message = formatMessage(message, args)
         return self._write(level, message)
 
     """
@@ -114,7 +115,7 @@ class SimpleLogger(Logger):
         if level < self.__level:
             return CompletedRequest()
 
-        message = format % tuple(arguments)
+        message = formatMessage(format, arguments)
         return self._write(level, message)
 
     # MARK: Child loggers

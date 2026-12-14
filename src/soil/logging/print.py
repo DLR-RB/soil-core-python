@@ -2,6 +2,7 @@ from typing import override
 
 from ..data.path import Path
 from ..requests import CompletedRequest, Request
+from .formatting import formatMessage
 from .level import LogLevel
 from .logger import Logger
 
@@ -32,6 +33,6 @@ class PrintLogger(Logger):
     @override
     def log(self, level: LogLevel, message: str, *args: object) -> Request:
         if level >= self._level:
-            msg = message % args if args else message
+            msg = formatMessage(message, args) if args else message
             print(f"[{str(level).upper()}][{self.path}] {msg}")
         return CompletedRequest()

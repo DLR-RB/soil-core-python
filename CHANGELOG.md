@@ -5,6 +5,9 @@
 - The JSON and binary encodings clamp timestamps outside of the supported range, instead of rejecting them.
   The supported range is the years 1 to 9999.
 - `Timestamp.fromTimeIntervalSince1970Clamped()` to decode timestamps in other encodings
+- Log calls no longer raise if the message can't be formatted with its arguments (e.g. when using `{}` placeholders).
+  The unformatted message is logged together with the error and the arguments.
+- Fixed `HierarchicalLogger` ignoring the format arguments of log messages.
 
 ## 1.0.0
 

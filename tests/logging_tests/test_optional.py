@@ -1,8 +1,11 @@
+import io
 import unittest
+from contextlib import redirect_stdout
 
 from soil.logging.level import LogLevel
 from soil.logging.logger import Logger
 from soil.logging.optional import OptionalLogger
+from soil.logging.print import PrintLogger
 from soil.requests import CompletedRequest, Request
 
 
@@ -96,6 +99,13 @@ class TestOptionalLogger(unittest.IsolatedAsyncioTestCase):
         await wrapper.log(LogLevel.INFO, "hello there")
 
         self.assertEqual(logger.messages, [(LogLevel.INFO, "hello there")])
+
+    async def test_LogForwardsArguments(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            await OptionalLogger(PrintLogger()).error("%s:%d", "host", 80)
+
+        self.assertIn("host:80", output.getvalue())
 
     async def test_ChildLoggerDelegates(self):
         logger = StubLogger()

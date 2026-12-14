@@ -4,6 +4,7 @@ from ..components import Storage
 from ..data import Path, Timestamp, Value
 from ..nodes import DefaultStringStorageNode
 from ..requests import AsyncRequest, Request
+from .formatting import formatMessage
 from .level import LogLevel
 from .logger import Logger
 
@@ -15,8 +16,9 @@ class HierarchicalLogger(DefaultStringStorageNode, Logger):
     This allows changing the log level for entire logging trees at once.
 
     Note:
-        The `log(messageLevel, message)` function always creates the message,
-        even if it is discarded due to the log level.
+        The level is read asynchronously, so the message is formatted after `log()`
+        has returned, and only if it isn't discarded due to the log level.
+        Arguments should not be modified after they are passed to `log()`.
     """
 
     defaultLevel: LogLevel = LogLevel.WARNING
@@ -80,6 +82,7 @@ class HierarchicalLogger(DefaultStringStorageNode, Logger):
         Args:
             level: The level of the message.
             message: The message to log.
+            args: Arguments for the `%` placeholders of the message.
 
         Returns:
             A request to wait until the operation is completed.
@@ -91,8 +94,9 @@ class HierarchicalLogger(DefaultStringStorageNode, Logger):
             if level < effectiveLevel:
                 return
 
+            text = formatMessage(message, args) if args else message
             await self.receiver().acceptValue(
-                Value(message),
+                Value(text),
                 path = self.path() + Path.of(level.stringValue),
                 timestamp = Timestamp.current(),
             )

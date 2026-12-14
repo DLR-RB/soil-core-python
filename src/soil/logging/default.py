@@ -4,6 +4,7 @@ from ..components import Receiver
 from ..data import Path, Timestamp, Value
 from ..nodes.receiver.defaults import DefaultStringReceiverNode
 from ..requests import AsyncRequest, CompletedRequest, Request
+from .formatting import formatMessage
 from .level import LogLevel
 from .logger import Logger
 
@@ -83,7 +84,7 @@ class DefaultLogger(DefaultStringReceiverNode, Logger):
             return CompletedRequest()
 
         if args:
-            message = message % args
+            message = formatMessage(message, args)
 
         return AsyncRequest(self._logUnconditionally(level, message))
 

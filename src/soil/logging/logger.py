@@ -80,7 +80,10 @@ class Logger(ABC):
         message : str
             The message to log
         args : object
-            Any number of additional format arguments for the message
+            Any number of additional format arguments for the message.
+            They are inserted using `%` formatting, e.g. `log(level, "port %d", 80)`.
+            Placeholders with braces (`{}`) are not supported.
+            A formatting error does not raise, but is included in the logged message.
 
         Returns
         -------
