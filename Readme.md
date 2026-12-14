@@ -43,6 +43,30 @@ dependencies = [
 
 An extensive documentation with examples and best practices is available in the [documentation](documentation/best_practice.md).
 
+## Namespace packages
+
+The following packages of SOIL are [namespace packages](https://docs.python.org/3/reference/import.html#namespace-packages),
+so that other distributions can add their own modules and packages to them:
+
+| Namespace package | Contents of this library |
+| --- | --- |
+| `soil` | All packages of this library |
+| `soil.encoding` | `binary`, `json` |
+| `soil.interfaces` | `tcp`, `udp`, `websocket` |
+
+For example, [soil-sqlite-python](https://github.com/DLR-RB/soil-sqlite-python) adds `soil.sqlite`.
+
+All other packages, such as `soil.storage` or `soil.components`, are regular packages, which can't be extended by other distributions.
+
+A distribution which extends a namespace package must not contain an `__init__.py` file for it (e.g. `soil/__init__.py`).
+To find all packages of such a layout with setuptools:
+
+```toml
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = true
+```
+
 ## Tests
 
 To run the tests:
