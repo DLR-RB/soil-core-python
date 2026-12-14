@@ -54,7 +54,7 @@ so that other distributions can add their own modules and packages to them:
 | `soil.encoding` | `binary`, `json` |
 | `soil.interfaces` | `tcp`, `udp`, `websocket` |
 
-For example, [soil-sqlite-python](https://github.com/DLR-RB/soil-sqlite-python) adds `soil.sqlite`.
+For example, [soil-sqlite-python](https://github.com/DLR-RB/soil-sqlite-python) adds `soil.sqlite`, and [soil-protobuf-python](https://github.com/DLR-RB/soil-protobuf-python.git) adds `soil.encoding.protobuf`.
 
 All other packages, such as `soil.storage` or `soil.components`, are regular packages, which can't be extended by other distributions.
 
