@@ -1,3 +1,5 @@
+from math import inf, nan
+from struct import pack
 from unittest import TestCase
 
 from soil.data import Path, Sample, Timestamp, Value, ValueType
@@ -9,6 +11,18 @@ from soil.messaging import Message
 
 
 class BinaryTests(TestCase):
+
+    def testTimestampsOutOfRange(self):
+        def decode(start: float, end: float) -> Message:
+            # A request with a start and end time
+            return BinaryEncoding().decode(bytes([0x23]) + pack(">dd", start, end) + bytes([0]))
+
+        message = decode(-1e300, 1e20)
+        self.assertEqual(message.time, Timestamp(1, 1, 1))
+        self.assertEqual(message.end, Timestamp(9999, 12, 31, 23, 59, 59, 999999))
+        for invalid in (nan, inf, -inf):
+            with self.assertRaises(ValueError):
+                decode(invalid, 0)
 
     def _roundTrip(self, message: Message) -> Message:
         encoding = BinaryEncoding()

@@ -1,3 +1,4 @@
+from math import isfinite
 from struct import unpack
 from unicodedata import normalize
 
@@ -96,7 +97,9 @@ class MessageDecoder:
 
     def decodeTime(self) -> Timestamp:
         raw = self.decodeDouble()
-        return Timestamp.fromTimeIntervalSince1970(raw)
+        if not isfinite(raw):
+            raise ValueError(f"Timestamps must be finite, not {raw}")
+        return Timestamp.fromTimeIntervalSince1970Clamped(raw)
 
     def decodeDouble(self) -> float:
         raw = self.nextBytes(8)

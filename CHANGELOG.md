@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+- The JSON and binary encodings clamp timestamps outside of the supported range, instead of rejecting them.
+  The supported range is the years 1 to 9999.
+- `Timestamp.fromTimeIntervalSince1970Clamped()` to decode timestamps in other encodings
+
 ## 1.0.0
 
 First stable release of the SOIL core library for Python.

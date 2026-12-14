@@ -98,9 +98,18 @@ class JsonSpecificationTests(TestCase):
         self.assertEqual(self._values('{"value":' + "9" * 400 + '}'), [Value(math.inf)])
 
     def testInvalidTimes(self):
-        for text in ['{"time":true}', '{"end":true}', '{"time":1e400}', '{"time":1e20}']:
+        for text in ['{"time":true}', '{"end":true}', '{"time":"inf"}', '{"time":NaN}']:
             with self.assertRaises(ValueError):
                 self._decode(text)
+
+    def testTimesOutOfRangeAreClamped(self):
+        earliest = Timestamp(1, 1, 1)
+        latest = Timestamp(9999, 12, 31, 23, 59, 59, 999999)
+        for huge in ["1e20", "1e400", "9" * 400]:
+            message = self._decode(f'{{"message":"read","time":-{huge},"end":{huge}}}')
+            self.assertEqual((message.time, message.end), (earliest, latest))
+        sample = self._decode('{"value":1,"time":1e20}').data.samples[0]
+        self.assertEqual(sample.timestamp, latest)
 
     def testOnlyUtf8(self):
         with self.assertRaises(ValueError):

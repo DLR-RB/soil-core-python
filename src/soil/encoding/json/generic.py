@@ -260,10 +260,8 @@ class GenericJsonEncoding(MessageEncoding):
         # Check boolean, since it is a subclass of int
         if isinstance(raw, bool) or not isinstance(raw, (int, float)):
             raise ValueError(f"Field '{field}' ({raw}) must be a number, not {type(raw)}")
-        try:
-            return Timestamp.fromTimeIntervalSince1970(float(raw))
-        except (OverflowError, OSError, ValueError) as e:
-            raise ValueError(f"Field '{field}' is not a supported timestamp: {e}") from e
+        # JSON has no infinity, so an infinite value is a number which is too large
+        return Timestamp.fromTimeIntervalSince1970Clamped(_toDouble(raw))
 
     def _hasSample(self, container: dict[str, Any]) -> bool:
         """ Check if an object contains a sample, which requires a value or a type """

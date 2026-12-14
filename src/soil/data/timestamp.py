@@ -52,6 +52,27 @@ class Timestamp(datetime, ValueConvertible):
         return epoch + timedelta(seconds=seconds)
 
     @classmethod
+    def fromTimeIntervalSince1970Clamped(cls, seconds: float) -> 'Timestamp':
+        """
+        Create a timestamp from the seconds since 1.1.1970, limited to the supported range.
+
+        Values outside of the range (including infinity) result in the earliest
+        or latest timestamp, which are in the years 1 and 9999.
+        This is used to decode timestamps received from other components.
+
+        Raises
+        ------
+        ValueError
+            If ``seconds`` is NaN.
+        """
+        try:
+            return cls.fromTimeIntervalSince1970(seconds)
+        except OverflowError:
+            if seconds > 0:
+                return cls(9999, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
+            return cls(1, 1, 1, tzinfo=UTC)
+
+    @classmethod
     def fromDatetime(cls, dt: datetime) -> 'Timestamp':
         """ Create a timestamp from a datetime object (without a time zone, UTC is assumed) """
         return cls(
