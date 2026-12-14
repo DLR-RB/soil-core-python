@@ -15,7 +15,7 @@ a network.
 In particular, this core library provides:
 
 - **Primitives**: values, paths, samples, timestamps and sample trees
-- **Storage** interface definitions and an in-memory database
+- **Storage** interface definitions, an in-memory database and a file storage
 - **Components** to track subscriptions (both from external components and code)
 - **Request tracking** and timeout handling for network calls
 - **Access control** interfaces
@@ -25,23 +25,38 @@ In particular, this core library provides:
 
 ## Installation
 
-The recommended way to install is using `pip` or `uv`:
+The recommended way is to install a released version using `pip` or `uv`:
 
 ```bash
-pip install git+https://github.com/DLR-RB/soil-core-python.git@main
+pip install git+https://github.com/DLR-RB/soil-core-python.git@1.0.0
 ```
 
 Or add it as a dependency in a `pyproject.toml`
 
 ```toml
 dependencies = [
-  "soil-core @ git+https://github.com/DLR-RB/soil-core-python.git@main",
+  "soil-core @ git+https://github.com/DLR-RB/soil-core-python.git@1.0.0",
 ]
 ```
+
+The [CHANGELOG](CHANGELOG.md) lists the changes of each version.
 
 ## Usage
 
 An extensive documentation with examples and best practices is available in the [documentation](documentation/best_practice.md).
+
+### File storage
+
+`FileStorage` persists data in a directory tree, and can be used like `InMemoryStorage`:
+
+```python
+from soil.data import Path, SampleTree
+from soil.storage.file import FileStorage, TextSampleFileFormat
+
+storage = FileStorage("data")  # or FileStorage("data", TextSampleFileFormat()) for readable files
+storage.accept(SampleTree.ofValue(21.5), Path(["room", "temperature"]))
+value = await storage.currentValue(Path(["room", "temperature"]))
+```
 
 ## Namespace packages
 
@@ -54,7 +69,8 @@ so that other distributions can add their own modules and packages to them:
 | `soil.encoding` | `binary`, `json` |
 | `soil.interfaces` | `tcp`, `udp`, `websocket` |
 
-For example, [soil-sqlite-python](https://github.com/DLR-RB/soil-sqlite-python) adds `soil.sqlite`, and [soil-protobuf-python](https://github.com/DLR-RB/soil-protobuf-python.git) adds `soil.encoding.protobuf`.
+For example, [soil-sqlite-python](https://github.com/DLR-RB/soil-sqlite-python) adds `soil.sqlite`,
+and [soil-protobuf-python](https://github.com/DLR-RB/soil-protobuf-python) adds `soil.encoding.protobuf`.
 
 All other packages, such as `soil.storage` or `soil.components`, are regular packages, which can't be extended by other distributions.
 

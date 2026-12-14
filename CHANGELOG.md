@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `FileStorage` in `soil.storage.file`: a persistent storage which keeps the samples of each node in files
+  within a directory tree, with a binary or a text format. The files are compatible with `FileStorage` of soil-core-swift.
 - The JSON and binary encodings clamp timestamps outside of the supported range, instead of rejecting them.
   The supported range is the years 1 to 9999.
 - `Timestamp.fromTimeIntervalSince1970Clamped()` to decode timestamps in other encodings
