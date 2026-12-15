@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 1.1.0
 
 - `FileStorage` in `soil.storage.file`: a persistent storage which keeps the samples of each node in files
   within a directory tree, with a binary or a text format. The files are compatible with `FileStorage` of soil-core-swift.
