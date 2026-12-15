@@ -18,7 +18,7 @@ from ...data.sampletree import asTree, partitioningIndex
 from ...logging import Logger, NoLogger
 from ...requests import CompletedRequest, Request
 from .formats import BinarySampleFileFormat, SampleFileFormat, TextSampleFileFormat
-from .naming import DirectoryNaming, EscapedDirectoryNaming
+from .naming import DirectoryNaming, EscapedDirectoryNaming, validDirectoryName
 from .segments import SampleRange, Segment, SegmentFileNames, boundsOf, segmentKey
 
 DEFAULT_MAXIMUM_FILE_SIZE = 1 << 20
@@ -688,19 +688,7 @@ class FileStorage(Storage):
 
     def _validDirectoryName(self, component: str) -> str | None:
         """ Convert a path component to a directory name, if the name can be used for a node """
-        name = self.naming.directoryName(component)
-        if (
-            not name
-            or name.startswith(".")
-            or any(separator and separator in name for separator in ("/", "\0", os.sep, os.altsep))
-            or any(names.isSegmentName(name) for names in self._reservedSegmentNames)
-        ):
-            return None
-        try:
-            length = len(name.encode())
-        except UnicodeEncodeError:
-            return None
-        return name if length <= 255 else None
+        return validDirectoryName(self.naming, component, self._reservedSegmentNames)
 
     def _segment(self, key: int | None, node: str) -> Segment:
         """ A segment of a node """
@@ -721,13 +709,19 @@ def _listDirectory(directory: str) -> list[str]:
         return []
 
 
-def _writeAtomically(file: str, data: bytes | bytearray) -> None:
-    """ Replace a file, such that it always contains either the old or the new content """
+def _writeAtomically(file: str, data: bytes | bytearray, modified: int | None = None) -> None:
+    """
+    Replace a file, such that it always contains either the old or the new content.
+
+    If `modified` is set, then it is the modification time of the new file (in nanoseconds since 1970).
+    """
     # The name starts with `.`, so that the file is ignored by the storage
     temporary = os.path.join(os.path.dirname(file), f".{uuid.uuid4().hex}.tmp")
     try:
         with open(temporary, "xb") as handle:
             handle.write(data)
+        if modified is not None:
+            os.utime(temporary, ns=(modified, modified))
         os.replace(temporary, file)
     except BaseException:
         if os.path.exists(temporary):

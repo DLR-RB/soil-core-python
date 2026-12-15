@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.2.0 - Unreleased
+
+- `FileSystemStorage` in `soil.storage.file`: a storage which exposes a directory tree as SOIL data, and only keeps
+  the most recent value of each node. Files are the values (verbatim content, the type is given by the file extension),
+  and their modification times are the timestamps.
+- `EscapedDirectoryNaming(preserveExtension=True)` keeps the extension of a path component readable (e.g. `^config.json`).
+
 ## 1.1.0
 
 - `FileStorage` in `soil.storage.file`: a persistent storage which keeps the samples of each node in files

@@ -1,7 +1,8 @@
 """
-A persistent storage keeping all samples in files within a directory tree.
+Persistent storages keeping samples in files within a directory tree.
 """
 
+from .filesystem import FileExtensions, FileSystemStorage
 from .formats import BinarySampleFileFormat, SampleFileFormat, TextSampleFileFormat, ValueEncoding
 from .naming import DirectoryNaming, EscapedDirectoryNaming, PlainDirectoryNaming
 from .storage import DEFAULT_MAXIMUM_FILE_SIZE, FileStorage
@@ -11,7 +12,9 @@ __all__ = [
     'BinarySampleFileFormat',
     'DirectoryNaming',
     'EscapedDirectoryNaming',
+    'FileExtensions',
     'FileStorage',
+    'FileSystemStorage',
     'PlainDirectoryNaming',
     'SampleFileFormat',
     'TextSampleFileFormat',

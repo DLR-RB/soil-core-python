@@ -2,8 +2,13 @@
 Conversion between path components and directory names, used by `FileStorage`.
 """
 
+import os
+import re
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from typing import override
+
+from .segments import SegmentFileNames
 
 
 class DirectoryNaming(ABC):
@@ -74,6 +79,9 @@ _LOWERCASE = frozenset(b"abcdefghijklmnopqrstuvwxyz")
 _UPPERCASE = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 _ALWAYS_UNESCAPED = _LOWERCASE | frozenset(b"0123456789-_")
 
+_EXTENSION = re.compile(r"\.[a-z0-9]{1,16}")
+""" The extensions that are kept as-is by naming with `preserveExtension` """
+
 
 class EscapedDirectoryNaming(DirectoryNaming):
     """
@@ -87,11 +95,11 @@ class EscapedDirectoryNaming(DirectoryNaming):
     - An empty component is written as `%`
 
     Since `.` is always escaped, directory names never collide with the samples files, with `.` or `..`,
-    or with hidden files.
+    or with hidden files. With `preserveExtension`, the only exception is the extension of a component (see below).
     Note that escaping increases the length of the name, and file systems typically limit names to 255 bytes.
     """
 
-    def __init__(self, escapeUppercaseLetters: bool = True) -> None:
+    def __init__(self, escapeUppercaseLetters: bool = True, preserveExtension: bool = False) -> None:
         """
         Create an escaped directory naming.
 
@@ -101,14 +109,31 @@ class EscapedDirectoryNaming(DirectoryNaming):
             Escape uppercase letters (e.g. `^a` for `A`).
             Disable this to get more readable directory names, but only if the file system is case-sensitive,
             since path components differing only in case (e.g. `a` and `A`) would otherwise share the same directory.
+        preserveExtension:
+            Keep the extension of a component as-is, and escape only the part before it
+            (e.g. `Config.json` becomes `^config.json`, and `a.tar.gz` becomes `a%2Etar.gz`).
+            This keeps file names recognizable by their extension (e.g. in `FileSystemStorage`).
+            An extension is a `.` followed by 1 to 16 lowercase letters or digits, after a non-empty name.
+            Components without such an extension (e.g. `a.PNG`, `.hidden` or `a.`) are escaped completely.
+            Since the escaped name contains no other `.`, the extension is always the last one.
         """
         self.escapeUppercaseLetters = escapeUppercaseLetters
+        self.preserveExtension = preserveExtension
         self._unescaped = _ALWAYS_UNESCAPED if escapeUppercaseLetters else _ALWAYS_UNESCAPED | _UPPERCASE
 
     @override
     def directoryName(self, component: str) -> str | None:
         if not component:
             return _EMPTY_COMPONENT
+        if self.preserveExtension:
+            index = component.rfind(".")
+            if index > 0 and _EXTENSION.fullmatch(component, index):
+                name = self._escape(component[:index])
+                return None if name is None else name + component[index:]
+        return self._escape(component)
+
+    def _escape(self, component: str) -> str | None:
+        """ Escape all characters of a component """
         try:
             encoded = component.encode()
         except UnicodeEncodeError:
@@ -131,6 +156,22 @@ class EscapedDirectoryNaming(DirectoryNaming):
             return ""
         if not name.isascii():
             return None
+        extension = ""
+        if self.preserveExtension:
+            index = name.rfind(".")
+            if index > 0 and _EXTENSION.fullmatch(name, index):
+                name, extension = name[:index], name[index:]
+        component = self._unescape(name)
+        if component is None:
+            return None
+        component += extension
+        # Reject non-canonical names (e.g. `%61` for `a`, or `^a` if uppercase letters are not escaped)
+        if self.directoryName(component) != name + extension:
+            return None
+        return component
+
+    def _unescape(self, name: str) -> str | None:
+        """ Reverse the escaping of an ASCII name """
         data = name.encode("ascii")
         result = bytearray()
         index = 0
@@ -153,13 +194,9 @@ class EscapedDirectoryNaming(DirectoryNaming):
             else:
                 return None
         try:
-            component = result.decode()
+            return result.decode()
         except UnicodeDecodeError:
             return None
-        # Reject non-canonical names (e.g. `%61` for `a`, or `^a` if uppercase letters are not escaped)
-        if self.directoryName(component) != name:
-            return None
-        return component
 
 
 class PlainDirectoryNaming(DirectoryNaming):
@@ -182,3 +219,35 @@ class PlainDirectoryNaming(DirectoryNaming):
     @override
     def componentForDirectoryName(self, name: str) -> str | None:
         return name
+
+
+def validDirectoryName(naming: DirectoryNaming, component: str, reserved: Iterable[SegmentFileNames]) -> str | None:
+    """
+    Convert a path component to a directory name, if the name can be used for a node.
+
+    Parameters
+    ----------
+    naming:
+        The conversion between path components and directory names
+    component:
+        The path component of a node
+    reserved:
+        The names of the samples files (and their segments), which can't be used as directory names
+
+    Returns
+    -------
+    The directory name, or `None`, if the naming doesn't support the component, or the name is not valid
+    """
+    name = naming.directoryName(component)
+    if (
+        not name
+        or name.startswith(".")
+        or any(separator and separator in name for separator in ("/", "\0", os.sep, os.altsep))
+        or any(names.isSegmentName(name) for names in reserved)
+    ):
+        return None
+    try:
+        length = len(name.encode())
+    except UnicodeEncodeError:
+        return None
+    return name if length <= 255 else None

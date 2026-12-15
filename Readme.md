@@ -58,6 +58,15 @@ storage.accept(SampleTree.ofValue(21.5), Path(["room", "temperature"]))
 value = await storage.currentValue(Path(["room", "temperature"]))
 ```
 
+To expose a directory as SOIL data, use `FileSystemStorage`. It keeps only the most recent value of each node:
+Files are the values (the extension defines the type, e.g. `temperature.float`), and the modification times are the timestamps.
+
+```python
+from soil.storage.file import FileSystemStorage
+
+storage = FileSystemStorage("files")  # e.g. files/room/temperature.float
+```
+
 ## Namespace packages
 
 The following packages of SOIL are [namespace packages](https://docs.python.org/3/reference/import.html#namespace-packages),
