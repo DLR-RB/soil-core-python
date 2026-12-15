@@ -3,7 +3,6 @@ A SOIL storage exposing a directory tree, keeping only the most recent value of 
 """
 
 import os
-import shutil
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -17,7 +16,7 @@ from ...data.sampletree import asTree
 from ...logging import Logger, NoLogger
 from ...requests import CompletedRequest, Request
 from .naming import DirectoryNaming, PlainDirectoryNaming, validDirectoryName
-from .storage import _listDirectory, _writeAtomically
+from .storage import _writeAtomically
 
 _EPOCH = Timestamp(1970, 1, 1, tzinfo=UTC)
 
@@ -115,7 +114,7 @@ class _File:
 class _Entry:
     """ The files and the directory of a node, within the directory of its parent """
 
-    files: list[_File] = field(default_factory=lambda: [])
+    files: list[_File] = field(default_factory=list)
     directory: str | None = None
 
     @property

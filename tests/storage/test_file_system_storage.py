@@ -8,7 +8,12 @@ import unittest
 from typing import override
 
 from soil.data import Path, Sample, SampleTree, Timestamp, Value, ValueType
-from soil.storage.file import EscapedDirectoryNaming, FileExtensions, FileStorage, FileSystemStorage
+from soil.storage.file import (
+    EscapedDirectoryNaming,
+    FileExtensions,
+    FileStorage,
+    FileSystemStorage,
+)
 
 
 def time(offset: float) -> Timestamp:
@@ -31,6 +36,10 @@ class FileSystemStorageTests(unittest.IsolatedAsyncioTestCase):
     def file(self, *names: str) -> str:
         return os.path.join(self.directory, *names)
 
+    def read(self, *names: str) -> bytes:
+        with open(self.file(*names), "rb") as handle:
+            return handle.read()
+
     def write(self, name: str, content: bytes, offset: float = 0) -> None:
         os.makedirs(os.path.dirname(self.file(name)), exist_ok=True)
         with open(self.file(name), "wb") as handle:
@@ -45,10 +54,8 @@ class FileSystemStorageTests(unittest.IsolatedAsyncioTestCase):
         for name, value in values.items():
             self.storage.accept(SampleTree([Sample(value, time(1))]), Path(["room", name]))
         self.assertEqual(sorted(os.listdir(self.file("room"))), ["d.bin", "f.float", "i.int", "n.null", "s.txt"])
-        with open(self.file("room", "i.int"), "rb") as handle:
-            self.assertEqual(handle.read(), b"42")
-        with open(self.file("room", "d.bin"), "rb") as handle:
-            self.assertEqual(handle.read(), b"\x00\xff\n")
+        self.assertEqual(self.read("room", "i.int"), b"42")
+        self.assertEqual(self.read("room", "d.bin"), b"\x00\xff\n")
         tree = await self.storage.tree(Path(["room"]))
         for name, value in values.items():
             self.assertEqual(tree.children[name].samples, [Sample(value, time(1))])
@@ -60,8 +67,17 @@ class FileSystemStorageTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.storage.tree(Path(["a"]))).samples[0].time, stamp)
 
     async def test_timestampRange(self) -> None:
-        for stamp in (Timestamp.fromTimeIntervalSince1970(-62135596800.0), Timestamp.fromTimeIntervalSince1970(-5.5)):
-            storage = FileSystemStorage(self.file("range"))
+        # Some file systems (e.g. in CI containers) clamp modification times to 1901, so only test the supported range
+        probe = self.file("probe")
+        self.write("probe", b"")
+        os.utime(probe, ns=(0, -62135596800 * 1_000_000_000))
+        earliest = os.stat(probe).st_mtime_ns <= -62135596800 * 1_000_000_000
+        os.remove(probe)
+        stamps = [Timestamp.fromTimeIntervalSince1970(-5.5)]
+        if earliest:
+            stamps.append(Timestamp.fromTimeIntervalSince1970(-62135596800.0))
+        for index, stamp in enumerate(stamps):
+            storage = FileSystemStorage(self.file(f"range{index}"))
             storage.accept(SampleTree([Sample(1, stamp)]), Path(["a"]))
             self.assertEqual((await storage.tree(Path(["a"]))).samples[0].time, stamp)
 
@@ -149,8 +165,7 @@ class FileSystemStorageTests(unittest.IsolatedAsyncioTestCase):
         self.storage.accept(SampleTree([Sample("x", time(2))]), Path(["new.json"]))
         self.storage.accept(SampleTree([Sample(1, time(2))]), Path(["a.json"]))
         self.assertEqual(sorted(os.listdir(self.directory)), ["README", "a.json.int", "config.json", "new.json", "photo.png"])
-        with open(self.file("config.json"), "rb") as handle:
-            self.assertEqual(handle.read(), b"new")
+        self.assertEqual(self.read("config.json"), b"new")
         self.assertEqual((await self.storage.tree(Path(["a.json"]))).samples, [Sample(1, time(2))])
 
     async def test_dottedComponentsRoundTrip(self) -> None:
