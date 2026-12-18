@@ -23,7 +23,7 @@ class MessageConnection(Receiver, MessageDistributor, Connection):
                 The message to send
 
         Returns:
-            Message:
+            Request:
                 The transmission request, which can be awaited to wait for transmission.
 
         Note:

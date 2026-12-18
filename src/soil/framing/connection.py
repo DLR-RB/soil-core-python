@@ -20,18 +20,20 @@ class FrameConnection(Connection, FrameDistributor):
     """
 
     @abstractmethod
-    def send(self, message: bytes) -> Request:
+    def send(self, frame: bytes) -> Request:
         """
-        Send a message to the component via the underlying transport layer.
+        Send a frame to the component via the underlying transport layer.
 
         Parameters:
-            message (bytes):
-                The message to send
+            frame (bytes):
+                The frame to send
 
         Returns:
-            Awaitable[None]:
-                An awaitable representing the transmission request.
-                Note: Does not guarantee delivery, only that the message was transmitted.
+            Request:
+                The transmission request, which can be awaited to wait for transmission.
+
+        Note:
+            The returned request does not wait for frame delivery, only transmission.
         """
 
     async def apply(self, encoding: 'MessageEncoding', logger: Logger | None = None) -> 'MessageConnection':

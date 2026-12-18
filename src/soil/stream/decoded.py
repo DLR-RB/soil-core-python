@@ -106,10 +106,10 @@ class DecodedStream(Actor, FrameConnection, FrameDistributor, StreamReceiver):
     @synchronized
     async def send(
         self,
-        message: bytes,
+        frame: bytes,
     ) -> None:
         """
-        Send a framed message over the connection.
+        Send a frame over the connection.
 
         Returns:
             A request that can optionally be awaited to wait for
@@ -118,7 +118,7 @@ class DecodedStream(Actor, FrameConnection, FrameDistributor, StreamReceiver):
             delivered.
         """
         try:
-            framed = await self._framing.encodeForStream(message)
+            framed = await self._framing.encodeForStream(frame)
         except Exception as exc:
             if self._log is not None:
                 self._log.error(f"Failed to encode for stream: {exc}")

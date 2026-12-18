@@ -14,12 +14,12 @@ class StreamConnection(Connection, StreamDistributor):
     """
 
     @abstractmethod
-    def send(self, bytes: bytes | bytearray) -> Request:
+    def send(self, data: bytes | bytearray) -> Request:
         """
         Send bytes to the component via the underlying transport layer.
 
         Args:
-            bytes: The bytes to send.
+            data: The bytes to send.
 
         Returns:
             The transmission request, which can optionally be awaited to

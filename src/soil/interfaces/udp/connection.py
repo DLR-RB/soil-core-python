@@ -88,16 +88,16 @@ class UdpConnection(Actor, FrameConnection):
 
     @override
     @synchronized
-    async def send(self, message: bytes) -> None:
+    async def send(self, frame: bytes) -> None:
         """
         Send a frame over UDP.
 
-        :param message: The message to send.
+        :param frame: The frame to send.
         """
         if not self._open:
             return
         try:
-            self._transport.sendto(message, self._remote)
+            self._transport.sendto(frame, self._remote)
         except Exception:
             if self._transport.is_closing():
                 self.close()

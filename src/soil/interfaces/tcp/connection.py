@@ -62,7 +62,7 @@ class TcpSocketConnection(Actor, StreamConnection, LoggerProvider):
 
     @override
     @synchronized
-    async def send(self, bytes: bytes | bytearray) -> None:
+    async def send(self, data: bytes | bytearray) -> None:
         """
         Send bytes to the component via the underlying transport layer.
 
@@ -71,13 +71,13 @@ class TcpSocketConnection(Actor, StreamConnection, LoggerProvider):
         Note: Does not guarantee delivery, only that the bytes are handled.
         """
         if self._writer.is_closing():
-            self.log.error(f"Connection not open, can't send {len(bytes)} bytes")
+            self.log.error(f"Connection not open, can't send {len(data)} bytes")
             return
 
         try:
-            self._writer.write(bytes)
+            self._writer.write(data)
             await self._writer.drain()
-            self._transmittedByteCount += len(bytes)
+            self._transmittedByteCount += len(data)
         except Exception as exc:
             self.log.error(f"Failed to send data over socket: {exc}")
 

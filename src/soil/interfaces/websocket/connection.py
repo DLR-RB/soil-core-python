@@ -34,12 +34,12 @@ class WebSocketConnection(Actor, FrameConnection):
 
     @override
     @synchronized
-    async def send(self, message: bytes) -> None:
+    async def send(self, frame: bytes) -> None:
         if self._clientConnection is None:
             self.log.info("No connection to send message")
             return
         try:
-            await self._clientConnection.send(message)
+            await self._clientConnection.send(frame)
         except ConnectionClosed:
             self.log.info("Failed to send data, connection closed")
             await self._didClose()
