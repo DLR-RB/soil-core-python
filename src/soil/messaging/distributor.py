@@ -1,6 +1,9 @@
 from abc import ABC, abstractmethod
 
+from soil.requests.async_request import AsyncRequest
+
 from ..requests import Request
+from .message import Message
 from .receiver import MessageReceiver
 
 
@@ -35,3 +38,24 @@ class MessageDistributor(ABC):
         Receiver | None
             The current receiver, if set
         """
+
+    def distribute(self, message: Message) -> Request:
+        """
+        Forward a message to the stored receiver, if it is set.
+
+        Parameters
+        ----------
+        message: Message
+            The message to provide to the receiver
+
+        Returns
+        -------
+        Request
+            A request handle, to optionally wait until the message is ingested.
+        """
+        async def _distribute():
+            receiver = await self.getReceiver()
+            if receiver is None:
+                return
+            await receiver.acceptMessage(message)
+        return AsyncRequest(_distribute())
