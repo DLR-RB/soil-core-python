@@ -83,8 +83,7 @@ class RemoteDataCollector(Distributor, MessageReceiver):
         """
         self._activeBatches.pop(id, None)
 
-        if self._receiver is not None:
-            create_task(self._receiver.accept(tree, path).wait())
+        self.distribute(tree, path)
 
     @property
     def numberOfIncompleteBatches(self) -> int:
@@ -147,10 +146,7 @@ class RemoteDataCollector(Distributor, MessageReceiver):
 
         if message.id is None:
             # No batch id, so we just forward the message data
-            if self._receiver is not None:
-                create_task(
-                    self._receiver.accept(message.data, message.path).wait()
-                )
+            self.distribute(message.data, message.path)
             return
 
         batch = self._getOrCreateBatch(message.id)

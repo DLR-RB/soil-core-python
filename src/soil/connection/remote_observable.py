@@ -58,16 +58,8 @@ class RemoteObservable(Actor, MessageReceiver, Observable, Connection):
             message: The received data message.
         """
         # Note: We know that the message is a data message
-        if self._receiver is None:
-            return
-
-        # Reduce the received tree according to the subscription rules
-        reduced = self._subscriptions.reduce(message.data, message.path)
-        if reduced is None:
-            return
-
-        # Note: We don't wait for subscription receiver requests
-        await self._receiver.accept(reduced, message.path).wait()
+        # Reduces the tree according to the subscription rules before forwarding
+        await self.distribute(message.data, message.path)
 
     def _send(self, message: Message):
         """
