@@ -66,14 +66,15 @@ class DataObservable(Observable):
 
     # MARK: - Data
 
-    async def acceptMessage(self, message: Message) -> None:
+    def acceptMessage(self, message: Message) -> Request:
         """Store incoming data and forward it to the current receiver."""
         if message.type == MessageType.DATA:
             self._data.mergeAtPath(message.data, message.path)
-            await self.distribute(
+            return self.distribute(
                 self._data.existingNode(message.path) or SampleTree(),
                 message.path,
             )
+        return CompletedRequest()
 
 
 class UpdateCollector(Receiver):

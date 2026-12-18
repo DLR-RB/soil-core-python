@@ -1044,8 +1044,8 @@ def accept(self, tree: SampleTree, path: Path) -> Request:
     Returns a Request handle that can be awaited to wait for completion.
     """
 
-async def acceptMessage(self, message: Message) -> None:
-    """Process an incoming message (default implementation wraps in accept())."""
+def acceptMessage(self, message: Message) -> Request:
+    """Process an incoming message. Returns a Request handle, like accept()."""
 ```
 
 **Important:** `accept()` is **synchronous** - it returns immediately with a `Request` handle. The actual ingestion happens asynchronously in the background.
@@ -1053,16 +1053,17 @@ async def acceptMessage(self, message: Message) -> None:
 **Example: Logging Receiver**
 
 ```python
-from soil.components import Receiver
-from soil.messaging import Message
+from soil.messaging import Message, MessageReceiver
+from soil.requests import CompletedRequest, Request
 
-class LoggingReceiver(Receiver):
+class LoggingReceiver(MessageReceiver):
     """Logs all incoming messages."""
 
-    async def acceptMessage(self, message: Message) -> None:
+    def acceptMessage(self, message: Message) -> Request:
         print(f"Received: {message.type} at {message.path}")
         if message.data:
             print(f"  Data: {message.data}")
+        return CompletedRequest()
 ```
 
 #### 2.4.4 Storage - Combining Read and Write
@@ -1218,10 +1219,11 @@ class ObservableStorage(Storage):
         self._data = SampleTree()
         self._receivers = []
 
-    async def acceptMessage(self, message: Message) -> None:
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA:
             self._data.mergeAtPath(message.data, message.path)
-            await self.notifyReceivers(message)
+            return self.notifyReceivers(message)
+        return CompletedRequest()
 
     # ... implement Provider and delete() ...
 ```
@@ -1286,7 +1288,7 @@ class MyCustomStorage(Storage):
         # Query database and return SampleTree
         ...
     
-    async def acceptMessage(self, message: Message) -> None:
+    def acceptMessage(self, message: Message) -> Request:
         # Store incoming message in database
         ...
     
@@ -1312,7 +1314,7 @@ from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming
 from soil.interfaces.tcp import TcpSocketClient, TcpSocketServer
 from soil.messaging import Message, MessageReceiver, MessageType
-from soil.requests import CompletedRequest
+from soil.requests import CompletedRequest, Request
 
 
 # -- Server: remember received values, reply to read requests -- #
@@ -1320,7 +1322,7 @@ class WeatherServer(MessageReceiver):
     def __init__(self):
         self.data = SampleTree()
 
-    def acceptMessage(self, message: Message) -> CompletedRequest:
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.REQUEST:
             node = self.data.existingNode(message.path)
             samples = node.getSamples(message.time, message.end, message.count) if node else []
@@ -1340,7 +1342,7 @@ class ResponseCollector(MessageReceiver):
         self.request_id = request_id
         self.response = None
 
-    async def acceptMessage(self, message: Message) -> CompletedRequest:
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA and message.id == self.request_id:
             self.response = message
         return CompletedRequest()
@@ -1409,6 +1411,7 @@ from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.interfaces.udp import UdpSocket
 from soil.messaging import Message, MessageType, MessageReceiver
+from soil.requests import CompletedRequest, Request
 
 
 class TelemetryCollector(MessageReceiver):
@@ -1418,11 +1421,12 @@ class TelemetryCollector(MessageReceiver):
         self.data = SampleTree()
         self.seen = 0
 
-    async def acceptMessage(self, message: Message) -> None:
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA:
             self.data.mergeAtPath(message.data, message.path)
             self.seen += 1
             print(f"Telemetry: {message.path} = {message.data.newestSample.value.value}")
+        return CompletedRequest()
 
 
 async def main():
@@ -1629,6 +1633,7 @@ from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming
 from soil.interfaces.tcp import TcpSocketClient, TcpSocketServer
 from soil.messaging import Message, MessageReceiver, MessageType
+from soil.requests import CompletedRequest, Request
 
 
 async def make_connect(port: int):
@@ -1643,11 +1648,12 @@ async def make_connect(port: int):
 
 # -- Server side: print whatever arrives over each new connection -- #
 class PrintReceiver(MessageReceiver):
-    async def acceptMessage(self, message: Message):
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA:
             sample = message.data.newestSample
             value = str(sample.value.value) if sample else "n/a"
             print(f"Server received [{message.path}] = {value}")
+        return CompletedRequest()
 
 
 async def main():

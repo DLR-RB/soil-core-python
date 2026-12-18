@@ -4,6 +4,7 @@ from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.interfaces.udp import UdpSocket
 from soil.messaging import Message, MessageReceiver, MessageType
+from soil.requests import CompletedRequest, Request
 
 
 class TelemetryCollector(MessageReceiver):
@@ -13,11 +14,12 @@ class TelemetryCollector(MessageReceiver):
         self.data = SampleTree()
         self.seen = 0
 
-    async def acceptMessage(self, message: Message) -> None:
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA:
             self.data.mergeAtPath(message.data, message.path)
             self.seen += 1
             print(f"Telemetry: {message.path} = {message.data.newestSample.value.value}")
+        return CompletedRequest()
 
 
 async def main():

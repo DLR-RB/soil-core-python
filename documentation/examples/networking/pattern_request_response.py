@@ -5,7 +5,7 @@ from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming
 from soil.interfaces.tcp import TcpSocketClient, TcpSocketServer
 from soil.messaging import Message, MessageReceiver, MessageType
-from soil.requests import CompletedRequest
+from soil.requests import CompletedRequest, Request
 
 
 # -- Server: remember received values, reply to read requests -- #
@@ -13,7 +13,7 @@ class WeatherServer(MessageReceiver):
     def __init__(self):
         self.data = SampleTree()
 
-    def acceptMessage(self, message: Message) -> CompletedRequest:
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.REQUEST:
             node = self.data.existingNode(message.path)
             samples = node.getSamples(message.time, message.end, message.count) if node else []
@@ -33,7 +33,7 @@ class ResponseCollector(MessageReceiver):
         self.request_id = request_id
         self.response = None
 
-    async def acceptMessage(self, message: Message) -> CompletedRequest:
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA and message.id == self.request_id:
             self.response = message
         return CompletedRequest()

@@ -6,6 +6,7 @@ from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming
 from soil.interfaces.tcp import TcpSocketClient, TcpSocketServer
 from soil.messaging import Message, MessageReceiver, MessageType
+from soil.requests import CompletedRequest, Request
 
 
 async def make_connect(port: int):
@@ -20,11 +21,12 @@ async def make_connect(port: int):
 
 # -- Server side: print whatever arrives over each new connection -- #
 class PrintReceiver(MessageReceiver):
-    async def acceptMessage(self, message: Message):
+    def acceptMessage(self, message: Message) -> Request:
         if message.type == MessageType.DATA:
             sample = message.data.newestSample
             value = str(sample.value.value) if sample else "n/a"
             print(f"Server received [{message.path}] = {value}")
+        return CompletedRequest()
 
 
 async def main():
