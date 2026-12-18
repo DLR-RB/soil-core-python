@@ -1,5 +1,9 @@
 from abc import ABC, abstractmethod
 
+from soil.data.path import Path
+from soil.data.sampletree import SampleTree
+from soil.requests.async_request import AsyncRequest
+
 from ..requests import Request
 from .receiver import Receiver
 
@@ -47,3 +51,27 @@ class Distributor(ABC):
         Receiver | None
             The current receiver, if set
         """
+
+    def distribute(self, tree: SampleTree, path: Path = Path()) -> Request:
+        """
+        Forward a tree to the stored receiver, if it is set.
+
+        Parameters
+        ----------
+        tree: SampleTree
+            The tree to ingest
+        path: Path
+            The path of the root node of the provided tree
+
+        Returns
+        -------
+        Request
+            A request handle, to optionally wait until the data is ingested.
+        """
+        async def distribute():
+            receiver = await self.getReceiver()
+            if receiver is None:
+                return
+            await receiver.accept(tree, path)
+
+        return AsyncRequest(distribute())
