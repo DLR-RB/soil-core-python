@@ -1,11 +1,20 @@
 # CHANGELOG
 
-## 1.2.0 - Unreleased
+## 1.2.0
 
 - `FileSystemStorage` in `soil.storage.file`: a storage which exposes a directory tree as SOIL data, and only keeps
   the most recent value of each node. Files are the values (verbatim content, the type is given by the file extension),
   and their modification times are the timestamps.
 - `EscapedDirectoryNaming(preserveExtension=True)` keeps the extension of a path component readable (e.g. `^config.json`).
+- `Distributor.distribute()` and `MessageDistributor.distribute()` forward a tree or message to the receiver of
+  a distributor, if one is set, and return a `Request` to wait for ingestion.
+- `Observable.distribute()` now returns a `Request` (it can still be awaited), and `path` defaults to the root path,
+  matching `Distributor.distribute()`.
+- `RemoteDataCollector` and `RemoteObservable` forward data with `distribute()`.
+  As a result, `RemoteObservable` may forward the smallest subtree of the subscribed data, with a longer path.
+- The parameter of `FrameConnection.send()` is now named `frame`, and the parameter of `StreamConnection.send()`
+  is named `data` (previously `message` and `bytes`). Callers passing it by keyword need to adapt.
+- Fixed the documentation examples, where receivers declared `acceptMessage()` as a coroutine instead of returning a `Request`.
 
 ## 1.1.0
 
