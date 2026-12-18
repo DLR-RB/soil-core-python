@@ -57,5 +57,5 @@ class MessageDistributor(ABC):
             receiver = await self.getReceiver()
             if receiver is None:
                 return
-            await receiver.acceptMessage(message)
+            await receiver.acceptMessage(message).wait()
         return AsyncRequest(_distribute())

@@ -1,7 +1,9 @@
 from abc import abstractmethod
+from typing import override
 
 from ..data import Path, SampleTree
 from ..requests import Request
+from ..requests.async_request import AsyncRequest
 from .distributor import Distributor
 
 
@@ -133,7 +135,8 @@ class Observable(Distributor):
         subPath, subTree = reduced.containedTree()
         return subTree, path + subPath
 
-    async def distribute(self, tree: SampleTree, path: Path) -> None:
+    @override
+    def distribute(self, tree: SampleTree, path: Path = Path()) -> Request:
         """
         Forward the tree and path if it matches the subscription rules.
 
@@ -143,16 +146,22 @@ class Observable(Distributor):
             The tree to distribute
         path: Path
             The path of the tree
+
+        Returns
+        -------
+        Request
+            A request handle, to optionally wait until the receiver ingested the data.
         """
-        # Get the receiver of the subscription data
-        receiver = await self.getReceiver()
-        if receiver is None:
-            return
+        async def _distribute():
+            # Skip filtering if nobody is listening
+            if await self.getReceiver() is None:
+                return
 
-        data = await self.dataForReceiver(tree, path)
-        if data is None:
-            return
-        subscribedTree, subscribedPath = data
+            data = await self.dataForReceiver(tree, path)
+            if data is None:
+                return
+            subscribedTree, subscribedPath = data
 
-        await receiver.accept(subscribedTree, subscribedPath).wait()
+            await super(Observable, self).distribute(subscribedTree, subscribedPath).wait()
 
+        return AsyncRequest(_distribute())

@@ -72,6 +72,6 @@ class Distributor(ABC):
             receiver = await self.getReceiver()
             if receiver is None:
                 return
-            await receiver.accept(tree, path)
+            await receiver.accept(tree, path).wait()
 
         return AsyncRequest(distribute())
