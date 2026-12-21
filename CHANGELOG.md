@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 1.2.1
 
 - `ReconnectingConnection.onOpen()` registers a callback which is executed for every new connection,
   e.g. to recreate subscriptions that were lost with the previous one.
