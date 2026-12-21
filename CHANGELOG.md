@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## Unreleased
+
+- `BidirectionalObservableStorage` in `soil.connection`: hosts a local observable storage and accesses the storage of the peer
+  over a single connection, so that both sides can send, request, delete and subscribe to data.
+  Applications must prevent echo loops themselves.
+
+## Unreleased
+
+- `BidirectionalObservableStorage` in `soil.connection`: hosts a local observable storage and accesses the storage of the peer
+  over a single connection, so that both sides can send, request, delete and subscribe to data.
+  Applications must prevent echo loops themselves.
+
 ## 1.2.0
 
 - `FileSystemStorage` in `soil.storage.file`: a storage which exposes a directory tree as SOIL data, and only keeps
