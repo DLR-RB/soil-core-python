@@ -2,12 +2,8 @@
 
 ## Unreleased
 
-- `BidirectionalObservableStorage` in `soil.connection`: hosts a local observable storage and accesses the storage of the peer
-  over a single connection, so that both sides can send, request, delete and subscribe to data.
-  Applications must prevent echo loops themselves.
-
-## Unreleased
-
+- `ReconnectingConnection.onOpen()` registers a callback which is executed for every new connection,
+  e.g. to recreate subscriptions that were lost with the previous one.
 - `BidirectionalObservableStorage` in `soil.connection`: hosts a local observable storage and accesses the storage of the peer
   over a single connection, so that both sides can send, request, delete and subscribe to data.
   Applications must prevent echo loops themselves.

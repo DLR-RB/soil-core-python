@@ -3,8 +3,8 @@
 import asyncio
 
 from soil.connection import BidirectionalObservableStorage
-from soil.data import Path, SampleTree, Value
-from soil.messaging import Message, MessageReceiver
+from soil.data import Value
+from soil.messaging import Message
 from soil.requests import CompletedRequest
 from soil.storage import InMemoryStorage, ObservingStorage
 
@@ -17,7 +17,7 @@ class LinkedConnection(FakeMessageConnection):
 
     def __init__(self) -> None:
         super().__init__()
-        self.peer: 'LinkedConnection | None' = None
+        self.peer: LinkedConnection | None = None
 
     def send(self, message: Message):
         assert self.peer is not None

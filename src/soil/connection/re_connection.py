@@ -1,6 +1,7 @@
 from asyncio import CancelledError, Event, Task, create_task, get_running_loop, sleep
 from collections import deque
 from collections.abc import Awaitable, Callable
+from inspect import isawaitable
 from time import monotonic
 from typing import override
 
@@ -18,6 +19,9 @@ class ReconnectingConnection(MessageConnection):
     bounded by `maxQueueSize` (the oldest messages are dropped on overflow)
     and optionally by `maxQueueAge`, so that an extended outage can't
     exhaust memory or deliver hopelessly outdated data.
+
+    State held by the remote peer, such as subscriptions, may be lost when the
+    connection drops. Use `onOpen()` to recreate it for every new connection.
     """
 
     def __init__(self,
@@ -79,6 +83,12 @@ class ReconnectingConnection(MessageConnection):
         """ The callback handler, executed only when the reconnection is stopped,
             not when the wrapped connection is closed """
 
+        self._onOpen: Callable[[], Awaitable[None] | None] | None = None
+        """ The callback handler, executed for every new connection """
+
+        self._onOpenTask: Task[None] | None = None
+        """ The task running the callback for the latest connection """
+
         self._isStarted = False
 
     def start(self) -> None:
@@ -100,6 +110,7 @@ class ReconnectingConnection(MessageConnection):
         if self._connectionTask is not None:
             self._connectionTask.cancel()
             self._connectionTask = None
+        self._cancelOnOpen()
         if self._connection is not None:
             self._connection.close()
             self._connection = None
@@ -158,6 +169,28 @@ class ReconnectingConnection(MessageConnection):
         self._onClose = perform
         return CompletedRequest()
 
+    def onOpen(self, perform: Callable[[], Awaitable[None] | None] | None) -> Request:
+        """
+        Register a callback to execute when a new connection is opened.
+
+        The callback is executed for the first connection and after every
+        reconnect, once the receiver is set on the new connection. It replaces
+        any previously registered callback. A connection which is already open
+        at the time of registration does not trigger it, so register before
+        calling `start()` to be notified of every connection.
+
+        The callback may be synchronous or asynchronous. It runs in a separate
+        task, so it does not delay the monitoring of the connection. It is
+        cancelled if it is still running when the next connection is opened,
+        or when the reconnection is stopped. Errors are logged.
+
+        Messages sent by the callback are queued after the messages which are
+        already waiting to be sent.
+
+        :param perform: The callback to execute, or `None` to remove it.
+        """
+        self._onOpen = perform
+        return CompletedRequest()
 
     # MARK: Reconnection
 
@@ -201,7 +234,27 @@ class ReconnectingConnection(MessageConnection):
 
             self._failedAttempts = 0
             await self._connection.setReceiver(self._receiver)
+            self._startOnOpen()
             await sleep(self._connectionRetryInterval)
+
+    def _startOnOpen(self) -> None:
+        """ Run the onOpen callback for a new connection """
+        self._cancelOnOpen()
+        if self._onOpen is not None:
+            self._onOpenTask = create_task(self._runOnOpen(self._onOpen))
+
+    def _cancelOnOpen(self) -> None:
+        if self._onOpenTask is not None:
+            self._onOpenTask.cancel()
+            self._onOpenTask = None
+
+    async def _runOnOpen(self, perform: Callable[[], Awaitable[None] | None]) -> None:
+        try:
+            result = perform()
+            if isawaitable(result):
+                await result
+        except Exception as exc:
+            self.log.error(f"onOpen callback failed: {exc}")
 
     def _currentRetryInterval(self) -> float:
         """ The delay before the next attempt, grown by the number of failures """

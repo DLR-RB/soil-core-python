@@ -45,6 +45,13 @@ async def main():
 
     connect = await make_connect(port)
     reconnection = ReconnectingConnection(connect, retryInterval=0.1)
+
+    # Called for every new connection, including the first one. State held by
+    # the server, such as subscriptions, is recreated here.
+    async def subscribe():
+        await reconnection.send(Message.include(Path.of("data")))
+
+    reconnection.onOpen(subscribe)
     reconnection.start()
 
     # Send through the reconnection wrapper.

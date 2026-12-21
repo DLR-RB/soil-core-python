@@ -1,5 +1,5 @@
 import unittest
-from asyncio import sleep
+from asyncio import CancelledError, sleep
 
 from soil.connection.re_connection import ReconnectingConnection
 from soil.data import Path, Sample, SampleTree
@@ -201,6 +201,91 @@ class TestReConnection(unittest.IsolatedAsyncioTestCase):
         await self.waitUntil(lambda: len(connection2.sent) == 1)
 
 
+
+
+class TestReConnectionOnOpen(unittest.IsolatedAsyncioTestCase):
+
+    async def waitUntil(self, condition):
+        for _ in range(200):
+            if condition():
+                return
+            await sleep(0.01)
+        self.fail("Timed out waiting for condition")
+
+    def makeReconnection(self, *connections):
+        remaining = list(connections)
+
+        async def connect():
+            return remaining.pop(0) if remaining else None
+
+        re_con = ReconnectingConnection(connect, retryInterval=0.01)
+        self.addAsyncCleanup(re_con.stop)
+        return re_con
+
+    async def test_CalledForEveryConnection(self):
+        first, second = MockConnection(), MockConnection()
+        re_con = self.makeReconnection(first, second)
+        calls = []
+        re_con.onOpen(lambda: calls.append((first.hasReceiver, second.hasReceiver)))
+        re_con.start()
+
+        await self.waitUntil(lambda: len(calls) == 1)
+        first.open = False
+        await self.waitUntil(lambda: len(calls) == 2)
+        # The receiver is already set when the callback runs
+        self.assertEqual(calls, [(True, False), (True, True)])
+
+    async def test_AsyncCallbackCanSend(self):
+        connection = MockConnection()
+        re_con = self.makeReconnection(connection)
+        message = Message.include(Path.of("data"))
+
+        async def subscribe():
+            await re_con.send(message)
+
+        re_con.onOpen(subscribe)
+        re_con.start()
+
+        await self.waitUntil(lambda: connection.sent == [message])
+
+    async def test_FailingCallbackDoesNotStopReconnecting(self):
+        first, second = MockConnection(), MockConnection()
+        re_con = self.makeReconnection(first, second)
+        calls = []
+
+        def fail():
+            calls.append(None)
+            raise RuntimeError("boom")
+
+        re_con.onOpen(fail)
+        re_con.start()
+
+        await self.waitUntil(lambda: len(calls) == 1)
+        first.open = False
+        await self.waitUntil(lambda: len(calls) == 2)
+
+    async def test_PendingCallbackIsCancelled(self):
+        first, second = MockConnection(), MockConnection()
+        re_con = self.makeReconnection(first, second)
+        started, cancelled = [], []
+
+        async def block():
+            started.append(None)
+            try:
+                await sleep(60)
+            except CancelledError:
+                cancelled.append(None)
+                raise
+
+        re_con.onOpen(block)
+        re_con.start()
+
+        # A callback that never finishes must not prevent reconnecting
+        await self.waitUntil(lambda: len(started) == 1)
+        first.open = False
+        await self.waitUntil(lambda: len(started) == 2 and len(cancelled) == 1)
+        re_con.stop()
+        await self.waitUntil(lambda: len(cancelled) == 2)
 
 
 class TestReConnectionQueue(unittest.IsolatedAsyncioTestCase):
