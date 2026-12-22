@@ -13,7 +13,6 @@ from .receiver import MessageReceiver
 from .reconnecting_connection import ReconnectingConnection
 
 __all__ = [
-    'ReconnectingConnection',
     'DataMessageSplitter',
     'DecodedConnection',
     'Message',
@@ -21,5 +20,6 @@ __all__ = [
     'MessageDistributor',
     'MessageEncoding',
     'MessageReceiver',
-    'MessageType'
+    'MessageType',
+    'ReconnectingConnection'
 ]

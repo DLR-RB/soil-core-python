@@ -57,7 +57,7 @@ class TestConnectionLifecycle(SpecTest):
                 self.assertIsInstance(adapter, Connection)
                 self.assertIs(adapter.connection, connection)
                 closed = []
-                await adapter.onClose(lambda: closed.append(True))
+                await adapter.onClose(lambda calls=closed: calls.append(True))
                 self.assertTrue(await adapter.isOpen())
 
                 await adapter.close()
