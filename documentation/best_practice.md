@@ -1244,8 +1244,8 @@ class ObservableStorage(Storage):
 | **RemoteStorage** | Proxy to remote storage | `soil.connection.remote_storage` |
 | **RemoteObservable** | Observable over network | `soil.connection.remote_observable` |
 | **RemoteTransmitter** | Forwards data to remote | `soil.connection.remote_transmitter` |
-| **DataMessageSplitter** | Splits large trees into chunks | `soil.connection.data_message_splitter` |
-| **ReconnectingConnection** | Auto-reconnect wrapper | `soil.connection.re_connection` |
+| **DataMessageSplitter** | Splits large trees into chunks | `soil.messaging.data_message_splitter` |
+| **ReconnectingConnection** | Auto-reconnect wrapper | `soil.messaging.reconnecting_connection` |
 
 #### Encoding Implementations
 
@@ -1627,7 +1627,7 @@ Remote value: 21.5
 ```python
 import asyncio
 
-from soil.connection import ReconnectingConnection
+from soil.messaging import ReconnectingConnection
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming

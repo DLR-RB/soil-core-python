@@ -4,7 +4,7 @@ from ..components import Distributor, Receiver
 from ..data import Path, SampleTree
 from ..messaging import MessageConnection
 from ..requests import Request
-from .remote_data_collector import RemoteDataCollector
+from ._remote_data_collector import RemoteDataCollector
 
 
 class RemoteConnection(Receiver, Distributor):

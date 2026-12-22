@@ -11,7 +11,7 @@ class MessageEncoding(ABC):
     a reduced feature set, such as only encoding a single sample,
     or a single path. In this case, a separate component should
     be inserted into the connection that can split and recombine the
-    messages as needed. An example would be `DataMessageSplitter` in `soil.connection`.
+    messages as needed. An example would be `DataMessageSplitter` in `soil.messaging`.
     """
 
     @abstractmethod

@@ -1,8 +1,7 @@
 """DataMessageSplitter must follow the response rules."""
 
-from soil.connection import DataMessageSplitter
 from soil.data import Sample, SampleTree
-from soil.messaging import Message
+from soil.messaging import DataMessageSplitter, Message
 
 from .helpers import FakeMessageConnection, P, SpecTest, T, settle
 

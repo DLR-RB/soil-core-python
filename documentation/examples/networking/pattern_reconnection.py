@@ -1,11 +1,10 @@
 import asyncio
 
-from soil.connection import ReconnectingConnection
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming
 from soil.interfaces.tcp import TcpSocketClient, TcpSocketServer
-from soil.messaging import Message, MessageReceiver, MessageType
+from soil.messaging import Message, MessageReceiver, MessageType, ReconnectingConnection
 from soil.requests import CompletedRequest, Request
 
 

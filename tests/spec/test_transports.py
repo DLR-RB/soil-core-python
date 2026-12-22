@@ -7,7 +7,6 @@ from collections.abc import Callable
 from typing import Any
 
 from soil.components import Connection
-from soil.connection import ReconnectingConnection
 from soil.encoding.json import JsonEncoding
 from soil.framing import FrameReceiver, SyncByteLengthFraming
 from soil.interfaces.tcp import TcpSocketClient, TcpSocketConnection, TcpSocketServer
@@ -17,7 +16,7 @@ from soil.interfaces.websocket import (
     WebSocketConnection,
     WebSocketServer,
 )
-from soil.messaging import Message
+from soil.messaging import Message, ReconnectingConnection
 from soil.requests import CompletedRequest, Request
 from soil.stream import DecodedStream, StreamReceiver
 

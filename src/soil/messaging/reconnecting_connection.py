@@ -5,9 +5,11 @@ from inspect import isawaitable
 from time import monotonic
 from typing import override
 
-from soil.logging import Logger, NoLogger
-from soil.messaging import Message, MessageConnection, MessageReceiver
-from soil.requests import CompletedRequest, Request
+from ..logging import Logger, NoLogger
+from .connection import MessageConnection
+from .message import Message
+from .receiver import MessageReceiver
+from ..requests import CompletedRequest, Request
 
 
 class ReconnectingConnection(MessageConnection):

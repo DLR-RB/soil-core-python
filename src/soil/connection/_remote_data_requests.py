@@ -1,6 +1,6 @@
 
 from ..messaging import Message
-from .data_request import DataRequest
+from ._data_request import DataRequest
 
 
 class RemoteDataRequests:

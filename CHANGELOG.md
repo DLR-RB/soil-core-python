@@ -10,6 +10,10 @@
   and `resubscribe()` repeats the subscriptions of mounted subscribers after the connection to the peer was replaced.
 - `Requester` and `Subscriber` in `soil.components`: roles of components that request data from an injected `Provider`,
   or subscribe to an injected `Observable`, analogous to `Distributor`.
+- `ReconnectingConnection` and `DataMessageSplitter` moved to `soil.messaging`, because they wrap a `MessageConnection`.
+  They can still be imported from `soil.connection`, but the modules `re_connection` and `data_message_splitter` were removed from it.
+- The internal modules `data_request`, `remote_data_requests`, `remote_data_collector` and `received_tree` in
+  `soil.connection` are now prefixed with `_`. Direct imports of these modules need to be adapted.
 
 ## 1.2.1
 

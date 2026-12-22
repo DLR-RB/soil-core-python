@@ -2,10 +2,10 @@ from typing import override
 from unittest import main
 
 from soil.components import Receiver
-from soil.connection import DataMessageSplitter, RemoteTransmitter
+from soil.connection import RemoteTransmitter
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
 from soil.encoding.json import JsonEncoding
-from soil.messaging import Message, MessageReceiver
+from soil.messaging import DataMessageSplitter, Message, MessageReceiver
 from soil.utils import Actor, queuedAsync, synchronized
 
 from ..util import SoilAsyncTest, StubConnection

@@ -5,8 +5,8 @@ from ..components import Storage
 from ..data import Path, SampleTree, Timestamp
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import AsyncRequest, CompletedRequest, Request
-from .data_request import DataRequest
-from .remote_data_requests import RemoteDataRequests
+from ._data_request import DataRequest
+from ._remote_data_requests import RemoteDataRequests
 
 
 class RemoteStorage(MessageReceiver, Storage):
