@@ -1,3 +1,5 @@
+import asyncio
+
 from soil.components import Connection
 from soil.connection import (
     BidirectionalObservableStorage,
@@ -12,7 +14,7 @@ from soil.connection import (
 from soil.requests import CompletedRequest
 from soil.storage import InMemoryStorage, ObservingStorage
 
-from .helpers import FakeMessageConnection, SpecTest
+from .helpers import FakeMessageConnection, P, SpecTest, settle
 
 
 class CallbackConnection(FakeMessageConnection):
@@ -67,3 +69,29 @@ class TestConnectionLifecycle(SpecTest):
             # The local storage belongs to the caller, so closing does not stop it
             await storage.shutdown()
             await memory.shutdown()
+
+    async def test_closingFailsPendingRequests(self):
+        for factory in (
+            lambda c, s: RemoteStorage.create(c),
+            lambda c, s: RemoteObservableStorage.create(c),
+            lambda c, s: BidirectionalObservableStorage.create(s, c),
+        ):
+            connection = FakeMessageConnection()
+            memory = InMemoryStorage()
+            storage = ObservingStorage(memory)
+            adapter = await factory(connection, storage)
+            remote = getattr(adapter, "remote", adapter)
+            with self.subTest(type(adapter).__name__):
+                pending = asyncio.create_task(remote.tree(P("a")))
+                await settle()
+                self.assertFalse(pending.done())
+
+                await adapter.close()
+
+                with self.assertRaises(ConnectionError):
+                    await asyncio.wait_for(pending, 1)
+                with self.assertRaises(ConnectionError):
+                    await asyncio.wait_for(remote.tree(P("a")), 1)
+            await storage.shutdown()
+            await memory.shutdown()
+

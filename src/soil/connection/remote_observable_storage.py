@@ -38,7 +38,8 @@ class RemoteObservableStorage(MessageReceiver, ObservableStorage, ConnectionAdap
         return instance
 
     async def shutdown(self):
-        """ Shut down the actor of the wrapped observable """
+        """ Fail pending requests, and shut down the actor of the wrapped observable """
+        await self._storage._finishPendingWork()
         await self._observable.shutdown()
 
     @property
@@ -319,6 +320,7 @@ class RemoteObservableStorage(MessageReceiver, ObservableStorage, ConnectionAdap
 
     @override
     async def _finishPendingWork(self) -> None:
+        await self._storage._finishPendingWork()
         await self._observable._finishPendingWork()
 
     @override

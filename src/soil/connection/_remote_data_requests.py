@@ -109,6 +109,18 @@ class RemoteDataRequests:
         request.finish()
         return True
 
+    def failAll(self, error: Exception):
+        """
+        Abort all active requests with an error.
+
+        Args:
+            error: The error to raise for the callers.
+        """
+        requests = list(self._activeRequests.values())
+        self._activeRequests.clear()
+        for request in requests:
+            request.fail(error)
+
     @property
     def numberOfRequests(self) -> int:
         """

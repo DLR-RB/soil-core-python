@@ -17,6 +17,7 @@ In particular, this core library provides:
 - **Primitives**: values, paths, samples, timestamps and sample trees
 - **Storage** interface definitions, an in-memory database and a file storage
 - **Components** to track subscriptions (both from external components and code)
+- **Composition** of several components into one, to connect them to a single peer
 - **Request tracking** and timeout handling for network calls
 - **Access control** interfaces
 - **Transport layer** definitions and encoding interfaces
@@ -66,6 +67,25 @@ from soil.storage.file import FileSystemStorage
 
 storage = FileSystemStorage("files")  # e.g. files/room/temperature.float
 ```
+
+### Composite components
+
+`CompositeComponent` mounts several components at separate paths, and combines them into one.
+Towards its peer, the data of a component is below its mount path, while the component only uses relative paths.
+
+```python
+from soil.composition import CompositeComponent
+from soil.data import Path, SampleTree
+from soil.storage import InMemoryStorage
+
+composite = CompositeComponent()
+await composite.mount(Path(["room"]), InMemoryStorage())
+await composite.accept(SampleTree.ofValue(21.5), Path(["room", "temperature"]))
+tree = await composite.tree(Path(["room"]))
+```
+
+See [`composite_component.py`](documentation/examples/components/composite_component.py) for an example
+which also connects the composite to a peer.
 
 ## Namespace packages
 

@@ -13,6 +13,8 @@
 - All classes in `soil.connection` which are attached to a `MessageConnection` are now a `Connection`, with the same
   `isOpen()`, `close()` and `onClose()`. `close()` finishes pending work, closes the message connection,
   and stops the internal actors. `BidirectionalObservableStorage.shutdown()` is the same as `close()`.
+- Closing a `RemoteStorage`, `RemoteObservableStorage` or `BidirectionalObservableStorage` fails pending requests with a
+  `ConnectionError`, instead of letting them run into their timeout. Later requests fail the same way.
 - `RemoteTransmitter` and `RemoteConnection` were combined into `RemoteDataConnection`, and removed.
   Use `RemoteDataConnection.create(connection, receiver)`; note that `RemoteConnection` expected the receiver first.
 - `ReconnectingConnection` and `DataMessageSplitter` moved to `soil.messaging`, because they wrap a `MessageConnection`.

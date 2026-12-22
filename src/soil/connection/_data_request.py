@@ -104,6 +104,14 @@ class DataRequest:
         }
         return SampleTree(samples, children)
 
+    def fail(self, error: Exception):
+        """
+        Abort the request, and raise an error for the caller. Received data is discarded.
+        """
+        self._timeout.cancel()
+        if not self.continuation.done():
+            self.continuation.set_exception(error)
+
     def update(self, response: Message) -> bool:
         """
         Add a response message to the data of the request.

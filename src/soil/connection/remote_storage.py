@@ -32,6 +32,9 @@ class RemoteStorage(MessageReceiver, Storage, ConnectionAdapter):
         # The object managing active requests
         self._requests = requests
 
+        # Set when the storage is closed, so that no more requests are made
+        self._isClosed = False
+
         # The number of seconds until a request times out
         self._requestTimeout = requestTimeout
 
@@ -114,6 +117,9 @@ class RemoteStorage(MessageReceiver, Storage, ConnectionAdapter):
         depth: int | None,
         limit: int | None,
     ) -> SampleTree:
+        if self._isClosed:
+            raise ConnectionError("The connection to the remote storage was closed")
+
         requestId = self._requests.nextId()
 
         # Send the request message to the remote
@@ -281,3 +287,11 @@ class RemoteStorage(MessageReceiver, Storage, ConnectionAdapter):
             count=count,
         )
         return self.connection.send(message=message)
+
+    # MARK: - Connection
+
+    @override
+    async def _finishPendingWork(self) -> None:
+        """ Fail all pending requests, since no responses are processed after closing """
+        self._isClosed = True
+        self._requests.failAll(ConnectionError("The connection to the remote storage was closed"))
