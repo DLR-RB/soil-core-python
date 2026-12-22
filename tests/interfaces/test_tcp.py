@@ -1,4 +1,4 @@
-from asyncio import sleep
+from asyncio import Event, wait_for
 from typing import override
 from unittest import IsolatedAsyncioTestCase
 
@@ -28,8 +28,6 @@ class TcpSocketTest(IsolatedAsyncioTestCase):
 
         port = await server.waitForPort()
         self.assertGreaterEqual(port, 0)
-
-        await sleep(0.01)
 
         path = Path.of("a", "b", "c")
 
@@ -101,25 +99,20 @@ class TcpSocketTest(IsolatedAsyncioTestCase):
         port = await server.waitForPort()
         self.assertGreaterEqual(port, 0)
 
-        await sleep(1)
-
         client = TcpSocketClient("localhost", port)
 
         socket = await client.connect()
         connectionToServer = await (await socket.apply(SyncByteLengthFraming())).apply(JsonEncoding())
 
-        counter = 0
-        serverSocket: TcpSocketConnection | None = None
-        while serverSocket is None:
-            await sleep(0.1)
-            serverSocket = serverHandler.getMostRecentConnection()
-            counter += 1
-            if counter > 20:
-                self.fail("No connection made to the server")
+        # The server must have finished its own setup of the connection,
+        # or it would replace the receiver set below
+        await wait_for(serverHandler.connected.wait(), timeout=2)
+        serverSocket = serverHandler.getMostRecentConnection()
+        assert serverSocket is not None
 
         connectionToClient = await (await serverSocket.apply(SyncByteLengthFraming(), logger)).apply(JsonEncoding(), logger)
 
-        counter = ReceptionCounter()
+        counter = ReceptionCounter(expected=4)
         await connectionToClient.setReceiver(counter)
         await connectionToServer.acceptValue(
             Value(
@@ -141,6 +134,9 @@ class TcpSocketTest(IsolatedAsyncioTestCase):
 
         await connectionToServer.acceptValue(Value("Even more"), Path.of("more"))
 
+        await wait_for(counter.complete.wait(), timeout=2)
+        self.assertEqual(counter.counter, 4)
+
         await server.stop()
         await serverHandler.shutdown()
         await connectionToServer.close()
@@ -148,12 +144,16 @@ class TcpSocketTest(IsolatedAsyncioTestCase):
 
 class ReceptionCounter(MessageReceiver):
 
-    def __init__(self):
+    def __init__(self, expected: int):
         self.counter = 0
+        self.expected = expected
+        self.complete = Event()
 
     @override
     def acceptMessage(self, message: Message) -> Request:
         self.counter += 1
+        if self.counter >= self.expected:
+            self.complete.set()
         return CompletedRequest()
 
 
@@ -161,6 +161,7 @@ class StubServer:
 
     def __init__(self):
         self.storage = StubStorage()
+        self.connected = Event()
 
         self._clients: list[TcpSocketConnection] = []
         self._storages: list[HostedObservableStorage] = []
@@ -179,6 +180,7 @@ class StubServer:
 
         self._storages.append(clientConnection)
         self._clients.append(connection)
+        self.connected.set()
 
     def getMostRecentConnection(self):
         if len(self._clients) == 0:
