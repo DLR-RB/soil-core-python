@@ -1,6 +1,8 @@
 # CHANGELOG
 
-## Unreleased
+## 1.3.0
+
+This release contains breaking changes: modules and classes were renamed or removed without aliases.
 
 - `CompositeComponent` in the new package `soil.composition`: mounts several components at separate paths (e.g. `root/comp1`) and combines them
   into one observable storage, so that a single peer can be connected. It proxies all interactions by adjusting paths:
@@ -22,6 +24,8 @@
 - `ReconnectingConnection` and `DataMessageSplitter` moved to `soil.messaging`, because they wrap a `MessageConnection`.
   They are still exported by `soil.adapters`.
 - The internal modules of `soil.adapters` are prefixed with `_`.
+- The module `soil.components.obs_storage` was renamed to `observable_storage`.
+  `ObservableStorage` is still exported by `soil.components`.
 
 ## 1.2.1
 
