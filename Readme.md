@@ -29,14 +29,14 @@ In particular, this core library provides:
 The recommended way is to install a released version using `pip` or `uv`:
 
 ```bash
-pip install git+https://github.com/DLR-RB/soil-core-python.git@1.2.1
+pip install git+https://github.com/DLR-RB/soil-core-python.git@1.3.0
 ```
 
 Or add it as a dependency in a `pyproject.toml`
 
 ```toml
 dependencies = [
-  "soil-core @ git+https://github.com/DLR-RB/soil-core-python.git@1.2.1",
+  "soil-core @ git+https://github.com/DLR-RB/soil-core-python.git@1.3.0",
 ]
 ```
 
