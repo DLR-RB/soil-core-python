@@ -3,7 +3,7 @@ from typing import override
 from unittest import IsolatedAsyncioTestCase
 
 from soil.components import Receiver
-from soil.connection import RemoteTransmitter
+from soil.connection import RemoteDataConnection
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.interfaces.websocket import (
@@ -67,7 +67,7 @@ class WebsocketTests(IsolatedAsyncioTestCase):
         toClient = await self.serverToClient.apply(JsonEncoding(), PrintLogger(level=level))
 
         receiver = StubReceiver()
-        remoteClient = await RemoteTransmitter.create(toClient)
+        remoteClient = await RemoteDataConnection.create(toClient)
         await remoteClient.setReceiver(receiver)
 
         toServer.acceptValue(Value(123), Path.of("a", "b"))

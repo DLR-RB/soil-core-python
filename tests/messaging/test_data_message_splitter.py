@@ -2,7 +2,7 @@ from typing import override
 from unittest import main
 
 from soil.components import Receiver
-from soil.connection import RemoteTransmitter
+from soil.connection import RemoteDataConnection
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
 from soil.encoding.json import JsonEncoding
 from soil.messaging import DataMessageSplitter, Message, MessageReceiver
@@ -133,7 +133,7 @@ class DataMessageSplitterTest(SoilAsyncTest):
         # Create the receiver that recombines them.
         receivingConnection = await two.apply(JsonEncoding())
         receiver = StubReceiver()
-        combiner = await RemoteTransmitter.create(
+        combiner = await RemoteDataConnection.create(
             receiver=receiver,
             connection=receivingConnection,
             batchTimeout=1.5,
@@ -211,7 +211,7 @@ class DataMessageSplitterTest(SoilAsyncTest):
 
         receiver = StubReceiver()
 
-        combiner = await RemoteTransmitter.create(
+        combiner = await RemoteDataConnection.create(
             receiver=receiver,
             connection=receivingConnection,
             batchTimeout=1.5,

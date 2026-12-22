@@ -5,11 +5,12 @@ from ..components import ObservableStorage, Storage
 from ..data import Path, SampleTree, Timestamp
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import Request
+from ._connection_adapter import ConnectionAdapter
 from .hosted_observable import HostedObservable
 from .hosted_storage import HostedStorage
 
 
-class HostedObservableStorage(Storage, MessageReceiver):
+class HostedObservableStorage(Storage, MessageReceiver, ConnectionAdapter):
     """
     Expose an observable storage over an interface.
 
@@ -67,6 +68,7 @@ class HostedObservableStorage(Storage, MessageReceiver):
         return self
 
     @property
+    @override
     def connection(self) -> MessageConnection:
         """The connection to the remote."""
         return self._observable.connection
@@ -193,4 +195,15 @@ class HostedObservableStorage(Storage, MessageReceiver):
         return self._storage.delete(path, start, end, depth, count)
 
     async def shutdown(self):
+        """ Stop processing messages, without closing the connection """
         await self._storage.shutdown()
+
+    # MARK: - Connection
+
+    @override
+    async def _finishPendingWork(self) -> None:
+        await self._storage._finishPendingWork()
+
+    @override
+    async def _release(self) -> None:
+        await self._storage._release()

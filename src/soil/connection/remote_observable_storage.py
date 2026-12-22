@@ -1,15 +1,15 @@
-from collections.abc import Callable
 from typing import override
 
-from ..components import Connection, ObservableStorage, Receiver
+from ..components import ObservableStorage, Receiver
 from ..data import Path, SampleTree, Timestamp
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import AsyncRequest, Request
+from ._connection_adapter import ConnectionAdapter
 from .remote_observable import RemoteObservable
 from .remote_storage import RemoteStorage
 
 
-class RemoteObservableStorage(MessageReceiver, ObservableStorage, Connection):
+class RemoteObservableStorage(MessageReceiver, ObservableStorage, ConnectionAdapter):
 
     """
     Create a connection to an observable storage over a connection.
@@ -42,7 +42,8 @@ class RemoteObservableStorage(MessageReceiver, ObservableStorage, Connection):
         await self._observable.shutdown()
 
     @property
-    def connection(self) -> Connection:
+    @override
+    def connection(self) -> MessageConnection:
         """The connection to the remote"""
         return self._observable.connection
 
@@ -317,13 +318,9 @@ class RemoteObservableStorage(MessageReceiver, ObservableStorage, Connection):
     # MARK: Connection
 
     @override
-    async def isOpen(self) -> bool:
-        return await self._observable.isOpen()
+    async def _finishPendingWork(self) -> None:
+        await self._observable._finishPendingWork()
 
     @override
-    def close(self) -> Request:
-        return self._observable.close()
-
-    @override
-    def onClose(self, perform: Callable[[], None] | None) -> Request:
-        return self._observable.onClose(perform)
+    async def _release(self) -> None:
+        await self._observable._release()

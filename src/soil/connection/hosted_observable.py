@@ -4,9 +4,10 @@ from ..components import Observable, Receiver
 from ..data import Path, SampleTree
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import CompletedRequest, Request
+from ._connection_adapter import ConnectionAdapter
 
 
-class HostedObservable(MessageReceiver, Receiver):
+class HostedObservable(MessageReceiver, Receiver, ConnectionAdapter):
     """
     Provides access to an observable through a transport interface.
     """
@@ -22,8 +23,13 @@ class HostedObservable(MessageReceiver, Receiver):
         #: The observed component that is exposed
         self._observable = observable
 
-        #: The connection over which the observable is exposed
-        self.connection = connection
+        self._connection = connection
+
+    @property
+    @override
+    def connection(self) -> MessageConnection:
+        """ The connection over which the observable is exposed """
+        return self._connection
 
     @classmethod
     async def create(cls, observable: Observable, connection: MessageConnection) -> 'HostedObservable':

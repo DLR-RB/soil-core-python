@@ -4,6 +4,7 @@ from typing import override
 from ..components import ObservableStorage
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import AsyncRequest, Request
+from ._connection_adapter import ConnectionAdapter
 from .hosted_observable import HostedObservable
 from .hosted_observable_storage import HostedObservableStorage
 from .hosted_storage import HostedStorage
@@ -12,7 +13,7 @@ from .remote_observable_storage import RemoteObservableStorage
 from .remote_storage import RemoteStorage
 
 
-class BidirectionalObservableStorage(MessageReceiver):
+class BidirectionalObservableStorage(MessageReceiver, ConnectionAdapter):
     """
     Use a single connection to both host a local storage and access the
     storage of the remote peer.
@@ -106,14 +107,26 @@ class BidirectionalObservableStorage(MessageReceiver):
         return self._hosted
 
     @property
+    @override
     def connection(self) -> MessageConnection:
         """ The connection to the peer. """
         return self._hosted.connection
 
     async def shutdown(self) -> None:
-        """ Stop processing messages, and close the connection. """
-        await self._hosted.shutdown()
-        await self._remote.shutdown()
+        """ Stop processing messages, and close the connection. Same as `close()`. """
+        await self.close()
+
+    # MARK: - Connection
+
+    @override
+    async def _finishPendingWork(self) -> None:
+        await self._hosted._finishPendingWork()
+        await self._remote._finishPendingWork()
+
+    @override
+    async def _release(self) -> None:
+        await self._hosted._release()
+        await self._remote._release()
 
     # MARK: - Message Receiver
 

@@ -1,14 +1,14 @@
-from collections.abc import Callable
 from typing import override
 
-from ..components import Connection, Storage
+from ..components import Storage
 from ..data import Path, Sample, SampleTree, Timestamp
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import Request
 from ..utils import Actor, synchronized
+from ._connection_adapter import ConnectionAdapter
 
 
-class HostedStorage(Actor, Storage, MessageReceiver, Connection):
+class HostedStorage(Actor, Storage, MessageReceiver, ConnectionAdapter):
     """
     Expose a storage over a transport interface.
 
@@ -28,7 +28,7 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
         self._storage = storage
         """ The storage that is exposed over the connection """
 
-        self.connection = connection
+        self._connection = connection
         """ The connection over which the storage is hosted """
 
     @classmethod
@@ -55,6 +55,12 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
         await connection.setReceiver(self)
 
         return self
+
+    @property
+    @override
+    def connection(self) -> MessageConnection:
+        """ The connection over which the storage is hosted """
+        return self._connection
 
     def _send(self, message: Message) -> Request:
         """
@@ -301,18 +307,16 @@ class HostedStorage(Actor, Storage, MessageReceiver, Connection):
             return self._storage.delete(path, start, end, depth)
         return self._storage.delete(path, start, end, depth, count)
 
-    # MARK: Connection
+    # MARK: - Connection
 
     @override
-    async def isOpen(self) -> bool:
-        return await self.connection.isOpen()
+    async def _finishPendingWork(self) -> None:
+        await self._barrier()
 
-    @override
     @synchronized
-    async def close(self) -> None:
-        await self.connection.close()
-        await self.shutdown()
+    async def _barrier(self) -> None:
+        """ Completes after all previously queued work of the actor """
 
     @override
-    def onClose(self, perform: Callable[[], None] | None) -> Request:
-        return self.connection.onClose(perform)
+    async def _release(self) -> None:
+        await self.shutdown()

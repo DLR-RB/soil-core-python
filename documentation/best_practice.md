@@ -1243,7 +1243,7 @@ class ObservableStorage(Storage):
 | **HostedStorage** | Storage that hosts data locally | `soil.connection.hosted_storage` |
 | **RemoteStorage** | Proxy to remote storage | `soil.connection.remote_storage` |
 | **RemoteObservable** | Observable over network | `soil.connection.remote_observable` |
-| **RemoteTransmitter** | Forwards data to remote | `soil.connection.remote_transmitter` |
+| **RemoteDataConnection** | Exchanges data with remote | `soil.connection.remote_data_connection` |
 | **DataMessageSplitter** | Splits large trees into chunks | `soil.messaging.data_message_splitter` |
 | **ReconnectingConnection** | Auto-reconnect wrapper | `soil.messaging.reconnecting_connection` |
 

@@ -1,22 +1,22 @@
-from collections.abc import Callable
 from typing import override
 
-from ..components import Connection, Observable, Receiver
+from ..components import Observable, Receiver
 from ..data import Path, SampleTree
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import CompletedRequest, Request
 from ..subscriptions import SubscriptionTree
 from ..utils import Actor, synchronized
+from ._connection_adapter import ConnectionAdapter
 
 
-class RemoteObservable(Actor, MessageReceiver, Observable, Connection):
+class RemoteObservable(Actor, MessageReceiver, Observable, ConnectionAdapter):
     """
     Connect to an observable component via a transport layer.
     """
 
     def __init__(self, connection: MessageConnection):
         Actor.__init__(self)
-        self.connection = connection
+        self._connection = connection
         """ The connection to the remote component via the underlying transport layer """
 
         self._subscriptions = SubscriptionTree()
@@ -42,6 +42,12 @@ class RemoteObservable(Actor, MessageReceiver, Observable, Connection):
         await connection.setReceiver(self)
 
         return self
+
+    @property
+    @override
+    def connection(self) -> MessageConnection:
+        """ The connection to the remote component via the underlying transport layer """
+        return self._connection
 
     @override
     async def shutdown(self) -> None:
@@ -228,14 +234,14 @@ class RemoteObservable(Actor, MessageReceiver, Observable, Connection):
     # MARK: Connection
 
     @override
-    async def isOpen(self) -> bool:
-        return await self.connection.isOpen()
+    async def _finishPendingWork(self) -> None:
+        await self._barrier()
 
-    @override
     @synchronized
-    async def close(self) -> None:
-        await self.shutdown()
+    async def _barrier(self) -> None:
+        """ Completes after all previously queued work of the actor """
 
     @override
-    def onClose(self, perform: Callable[[], None] | None) -> Request:
-        return self.connection.onClose(perform)
+    async def _release(self) -> None:
+        # The connection is already closed, so only the actor needs to stop
+        await Actor.shutdown(self)

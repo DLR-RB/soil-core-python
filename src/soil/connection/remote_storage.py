@@ -5,11 +5,12 @@ from ..components import Storage
 from ..data import Path, SampleTree, Timestamp
 from ..messaging import Message, MessageConnection, MessageReceiver, MessageType
 from ..requests import AsyncRequest, CompletedRequest, Request
+from ._connection_adapter import ConnectionAdapter
 from ._data_request import DataRequest
 from ._remote_data_requests import RemoteDataRequests
 
 
-class RemoteStorage(MessageReceiver, Storage):
+class RemoteStorage(MessageReceiver, Storage, ConnectionAdapter):
 
     """
     Encapsulate a remote component that provides storage to treat it like a local storage.
@@ -26,13 +27,19 @@ class RemoteStorage(MessageReceiver, Storage):
         requestTimeout: float = 30.0,
     ):
         # The connection to the remote
-        self.connection = connection
+        self._connection = connection
 
         # The object managing active requests
         self._requests = requests
 
         # The number of seconds until a request times out
         self._requestTimeout = requestTimeout
+
+    @property
+    @override
+    def connection(self) -> MessageConnection:
+        """ The connection to the remote """
+        return self._connection
 
     @classmethod
     async def create(

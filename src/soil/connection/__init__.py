@@ -4,11 +4,10 @@ from ..messaging import DataMessageSplitter, ReconnectingConnection
 from .hosted_observable import HostedObservable
 from .hosted_observable_storage import HostedObservableStorage
 from .hosted_storage import HostedStorage
-from .remote_connection import RemoteConnection
+from .remote_data_connection import RemoteDataConnection
 from .remote_observable import RemoteObservable
 from .remote_observable_storage import RemoteObservableStorage
 from .remote_storage import RemoteStorage
-from .remote_transmitter import RemoteTransmitter
 
 __all__ = [
     'BidirectionalObservableStorage',
@@ -17,9 +16,8 @@ __all__ = [
     'HostedObservableStorage',
     'HostedStorage',
     'ReconnectingConnection',
-    'RemoteConnection',
+    'RemoteDataConnection',
     'RemoteObservable',
     'RemoteObservableStorage',
     'RemoteStorage',
-    'RemoteTransmitter',
 ]
