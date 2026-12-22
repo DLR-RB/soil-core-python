@@ -3,12 +3,12 @@ from typing import override
 
 from ..data import Path, Sample, SampleTree
 from ..logging import Logger
+from ..requests import Request
+from ..utils import Actor, synchronized
 from .connection import MessageConnection
 from .message import Message
 from .message_type import MessageType
 from .receiver import MessageReceiver
-from ..requests import Request
-from ..utils import Actor, synchronized
 
 
 class MessageSequence:

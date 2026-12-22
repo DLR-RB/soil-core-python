@@ -2,7 +2,7 @@
 
 import asyncio
 
-from soil.connection import BidirectionalObservableStorage
+from soil.adapters import StoragePeer
 from soil.data import Value
 from soil.messaging import Message
 from soil.requests import CompletedRequest
@@ -38,15 +38,15 @@ def linkedPair() -> tuple[LinkedConnection, LinkedConnection]:
     return a, b
 
 
-class BidirectionalTests(SpecTest):
+class StoragePeerTests(SpecTest):
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         self.storageA = ObservingStorage(InMemoryStorage())
         self.storageB = ObservingStorage(InMemoryStorage())
         a, b = linkedPair()
-        self.a = await BidirectionalObservableStorage.create(self.storageA, a)
-        self.b = await BidirectionalObservableStorage.create(self.storageB, b)
+        self.a = await StoragePeer.create(self.storageA, a)
+        self.b = await StoragePeer.create(self.storageB, b)
 
     async def testBothSidesSendData(self):
         await self.a.remote.acceptValue(Value(1), P("toB"), T(1)).wait()

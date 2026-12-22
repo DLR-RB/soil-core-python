@@ -2,8 +2,8 @@ from asyncio import sleep
 from typing import override
 from unittest import IsolatedAsyncioTestCase
 
+from soil.adapters import RemoteDataConnection
 from soil.components import Receiver
-from soil.connection import RemoteDataConnection
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.interfaces.websocket import (

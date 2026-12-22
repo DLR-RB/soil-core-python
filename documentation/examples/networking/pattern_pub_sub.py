@@ -1,7 +1,7 @@
 import asyncio
 
+from soil.adapters import HostedObservableStorage, RemoteObservableStorage
 from soil.components.receiver import Receiver
-from soil.connection import HostedObservableStorage, RemoteObservableStorage
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming

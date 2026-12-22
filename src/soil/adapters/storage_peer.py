@@ -13,12 +13,12 @@ from .remote_observable_storage import RemoteObservableStorage
 from .remote_storage import RemoteStorage
 
 
-class BidirectionalObservableStorage(MessageReceiver, ConnectionAdapter):
+class StoragePeer(MessageReceiver, ConnectionAdapter):
     """
     Use a single connection to both host a local storage and access the
     storage of the remote peer.
 
-    Both sides of the connection create a ``BidirectionalObservableStorage``.
+    Both sides of the connection create a ``StoragePeer``.
     Each side can then send data to, request data from, delete data in, and
     subscribe to data of the other side, through ``remote``, while the other
     side can do the same with the local storage passed to ``create()``.
@@ -64,7 +64,7 @@ class BidirectionalObservableStorage(MessageReceiver, ConnectionAdapter):
         cls,
         storage: ObservableStorage,
         connection: MessageConnection,
-    ) -> 'BidirectionalObservableStorage':
+    ) -> 'StoragePeer':
         """
         Host a storage and connect to the peer's storage over one connection.
 

@@ -1,8 +1,6 @@
 import asyncio
 
-from soil.components import Connection
-from soil.connection import (
-    BidirectionalObservableStorage,
+from soil.adapters import (
     HostedObservable,
     HostedObservableStorage,
     HostedStorage,
@@ -10,7 +8,9 @@ from soil.connection import (
     RemoteObservable,
     RemoteObservableStorage,
     RemoteStorage,
+    StoragePeer,
 )
+from soil.components import Connection
 from soil.requests import CompletedRequest
 from soil.storage import InMemoryStorage, ObservingStorage
 
@@ -40,7 +40,7 @@ FACTORIES = [
     lambda c, s: RemoteStorage.create(c),
     lambda c, s: RemoteObservable.create(c),
     lambda c, s: RemoteObservableStorage.create(c),
-    lambda c, s: BidirectionalObservableStorage.create(s, c),
+    lambda c, s: StoragePeer.create(s, c),
     lambda c, s: RemoteDataConnection.create(c),
 ]
 
@@ -74,7 +74,7 @@ class TestConnectionLifecycle(SpecTest):
         for factory in (
             lambda c, s: RemoteStorage.create(c),
             lambda c, s: RemoteObservableStorage.create(c),
-            lambda c, s: BidirectionalObservableStorage.create(s, c),
+            lambda c, s: StoragePeer.create(s, c),
         ):
             connection = FakeMessageConnection()
             memory = InMemoryStorage()

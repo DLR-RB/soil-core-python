@@ -1240,10 +1240,10 @@ class ObservableStorage(Storage):
 |-----------|---------|----------|
 | **Storage** | In-memory or remote data storage | `soil.components.storage` |
 | **ObservableStorage** | Storage with subscription support | `soil.components.observable_storage` |
-| **HostedStorage** | Storage that hosts data locally | `soil.connection.hosted_storage` |
-| **RemoteStorage** | Proxy to remote storage | `soil.connection.remote_storage` |
-| **RemoteObservable** | Observable over network | `soil.connection.remote_observable` |
-| **RemoteDataConnection** | Exchanges data with remote | `soil.connection.remote_data_connection` |
+| **HostedStorage** | Storage that hosts data locally | `soil.adapters.hosted_storage` |
+| **RemoteStorage** | Proxy to remote storage | `soil.adapters.remote_storage` |
+| **RemoteObservable** | Observable over network | `soil.adapters.remote_observable` |
+| **RemoteDataConnection** | Exchanges data with remote | `soil.adapters.remote_data_connection` |
 | **DataMessageSplitter** | Splits large trees into chunks | `soil.messaging.data_message_splitter` |
 | **ReconnectingConnection** | Auto-reconnect wrapper | `soil.messaging.reconnecting_connection` |
 
@@ -1484,7 +1484,7 @@ Received 3 telemetry messages
 import asyncio
 
 from soil.components.receiver import Receiver
-from soil.connection import HostedObservableStorage, RemoteObservableStorage
+from soil.adapters import HostedObservableStorage, RemoteObservableStorage
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming
@@ -1569,7 +1569,7 @@ Collected 1 updates
 ```python
 import asyncio
 
-from soil.connection import HostedStorage, RemoteStorage
+from soil.adapters import HostedStorage, RemoteStorage
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming

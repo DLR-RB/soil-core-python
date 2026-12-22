@@ -1,8 +1,8 @@
 from typing import override
 from unittest import main
 
+from soil.adapters import RemoteDataConnection
 from soil.components import Receiver
-from soil.connection import RemoteDataConnection
 from soil.data import Path, Sample, SampleTree, Timestamp, Value
 from soil.encoding.json import JsonEncoding
 from soil.messaging import DataMessageSplitter, Message, MessageReceiver

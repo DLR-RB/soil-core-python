@@ -6,10 +6,10 @@ from time import monotonic
 from typing import override
 
 from ..logging import Logger, NoLogger
+from ..requests import CompletedRequest, Request
 from .connection import MessageConnection
 from .message import Message
 from .receiver import MessageReceiver
-from ..requests import CompletedRequest, Request
 
 
 class ReconnectingConnection(MessageConnection):

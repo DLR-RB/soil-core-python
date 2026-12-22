@@ -2,8 +2,8 @@
 
 from collections.abc import Callable
 
+from soil.adapters import RemoteObservable
 from soil.components import Receiver
-from soil.connection import RemoteObservable
 from soil.data import Path, Sample, SampleTree
 from soil.framing import FrameConnection, FrameReceiver
 from soil.messaging import DecodedConnection, Message, MessageEncoding

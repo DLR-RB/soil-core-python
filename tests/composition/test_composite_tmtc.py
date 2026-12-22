@@ -8,14 +8,14 @@ control component (C) over a single connection.
 
 import unittest
 
+from soil.adapters import StoragePeer
 from soil.components import Distributor, Observable, Receiver, Subscriber
 from soil.composition import CompositeComponent
-from soil.connection import BidirectionalObservableStorage
 from soil.data import Path, SampleTree, Value
 from soil.requests import CompletedRequest, Request
 from soil.storage import InMemoryStorage, ObservingStorage
 from tests.spec.helpers import SpecTest, T, settle, values
-from tests.spec.test_bidirectional import linkedPair
+from tests.spec.test_storage_peer import linkedPair
 
 
 class Device(Subscriber, Distributor, Receiver):
@@ -67,8 +67,8 @@ class TmTcTests(SpecTest):
 
         self.storageC = ObservingStorage(InMemoryStorage())
         connectionC, connectionHost = linkedPair()
-        self.c = await BidirectionalObservableStorage.create(self.storageC, connectionC)
-        self.link = await BidirectionalObservableStorage.create(self.composite, connectionHost)
+        self.c = await StoragePeer.create(self.storageC, connectionC)
+        self.link = await StoragePeer.create(self.composite, connectionHost)
         await self.composite.setObservable(self.link.remote)
         await self.composite.setProvider(self.link.remote)
 

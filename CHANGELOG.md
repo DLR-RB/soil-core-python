@@ -10,17 +10,18 @@
   and `resubscribe()` repeats the subscriptions of mounted subscribers after the connection to the peer was replaced.
 - `Requester` and `Subscriber` in `soil.components`: roles of components that request data from an injected `Provider`,
   or subscribe to an injected `Observable`, analogous to `Distributor`.
-- All classes in `soil.connection` which are attached to a `MessageConnection` are now a `Connection`, with the same
+- `soil.connection` was renamed to `soil.adapters`, because it contains the adapters between components and a
+  `MessageConnection`, not connections. `BidirectionalObservableStorage` was renamed to `StoragePeer`.
+- All classes in `soil.adapters` which are attached to a `MessageConnection` are now a `Connection`, with the same
   `isOpen()`, `close()` and `onClose()`. `close()` finishes pending work, closes the message connection,
-  and stops the internal actors. `BidirectionalObservableStorage.shutdown()` is the same as `close()`.
-- Closing a `RemoteStorage`, `RemoteObservableStorage` or `BidirectionalObservableStorage` fails pending requests with a
+  and stops the internal actors. `StoragePeer.shutdown()` is the same as `close()`.
+- Closing a `RemoteStorage`, `RemoteObservableStorage` or `StoragePeer` fails pending requests with a
   `ConnectionError`, instead of letting them run into their timeout. Later requests fail the same way.
 - `RemoteTransmitter` and `RemoteConnection` were combined into `RemoteDataConnection`, and removed.
   Use `RemoteDataConnection.create(connection, receiver)`; note that `RemoteConnection` expected the receiver first.
 - `ReconnectingConnection` and `DataMessageSplitter` moved to `soil.messaging`, because they wrap a `MessageConnection`.
-  They can still be imported from `soil.connection`, but the modules `re_connection` and `data_message_splitter` were removed from it.
-- The internal modules `data_request`, `remote_data_requests`, `remote_data_collector` and `received_tree` in
-  `soil.connection` are now prefixed with `_`. Direct imports of these modules need to be adapted.
+  They are still exported by `soil.adapters`.
+- The internal modules of `soil.adapters` are prefixed with `_`.
 
 ## 1.2.1
 

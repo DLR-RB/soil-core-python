@@ -2,7 +2,7 @@
 
 import math
 
-from soil.connection import HostedStorage
+from soil.adapters import HostedStorage
 from soil.data import Sample, SampleTree, Value
 from soil.messaging import Message
 from soil.storage import InMemoryStorage

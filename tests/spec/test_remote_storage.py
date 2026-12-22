@@ -3,7 +3,7 @@
 import asyncio
 from typing import Any
 
-from soil.connection import RemoteStorage
+from soil.adapters import RemoteStorage
 from soil.data import Sample, SampleTree
 from soil.messaging import Message
 

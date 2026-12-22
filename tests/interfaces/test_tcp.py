@@ -2,7 +2,7 @@ from asyncio import Event, wait_for
 from typing import override
 from unittest import IsolatedAsyncioTestCase
 
-from soil.connection import HostedObservableStorage, RemoteObservableStorage
+from soil.adapters import HostedObservableStorage, RemoteObservableStorage
 from soil.data import Path, SampleTree, Value
 from soil.debug import PrintReceiver
 from soil.encoding.json import JsonEncoding

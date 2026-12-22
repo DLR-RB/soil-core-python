@@ -1,6 +1,6 @@
 import asyncio
 
-from soil.connection import HostedStorage, RemoteStorage
+from soil.adapters import HostedStorage, RemoteStorage
 from soil.data import Path, SampleTree, Value
 from soil.encoding.json import JsonEncoding
 from soil.framing import SyncByteLengthFraming

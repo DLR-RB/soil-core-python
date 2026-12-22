@@ -235,7 +235,7 @@ class CompositeComponent(ObservableStorage, Requester, Subscriber):
     - `setObservable()` only forwards the rules of mounted subscribers, it does not register the
       composite for the data. If the peer is accessed through a `RemoteObservableStorage` (`remote`),
       then also call `remote.setReceiver(composite)`, or mounted subscribers receive nothing.
-      This is not needed with a `BidirectionalObservableStorage` of the composite, which already
+      This is not needed with a `StoragePeer` of the composite, which already
       passes data of the peer to the composite.
     - Subscription rules of the peer that were made before a component is mounted are not
       forwarded to that component, so mount components before the peer subscribes.

@@ -1,6 +1,6 @@
 """Range queries and deletions (Messages.md: range intervals, deletion)."""
 
-from soil.connection import HostedStorage
+from soil.adapters import HostedStorage
 from soil.data import Sample, SampleTree, Timestamp, Value
 from soil.messaging import Message, MessageType
 from soil.storage import InMemoryStorage

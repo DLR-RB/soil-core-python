@@ -2,12 +2,12 @@
 
 import asyncio
 
-from soil.components import Receiver
-from soil.connection import (
+from soil.adapters import (
     HostedObservable,
     HostedObservableStorage,
     RemoteObservableStorage,
 )
+from soil.components import Receiver
 from soil.data import Path, Sample, SampleTree, Value
 from soil.messaging import Message, MessageType
 from soil.requests import CompletedRequest

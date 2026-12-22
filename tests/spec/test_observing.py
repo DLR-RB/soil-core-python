@@ -1,7 +1,7 @@
 """Observable storage and subscriptions over connections."""
 
+from soil.adapters import HostedObservableStorage, RemoteObservableStorage
 from soil.components import Receiver
-from soil.connection import HostedObservableStorage, RemoteObservableStorage
 from soil.data import Path, Sample, SampleTree, Value
 from soil.messaging import Message
 from soil.requests import CompletedRequest
