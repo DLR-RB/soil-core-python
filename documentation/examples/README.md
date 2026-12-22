@@ -55,6 +55,7 @@ python documentation/examples/data/weather_station.py
 |---------|-------|
 | [`storage_component.py`](components/storage_component.py) | `InMemoryStorage`: store, read, and delete through the storage interface. |
 | [`observable_component.py`](components/observable_component.py) | The `Observable` pattern: forward only subscribed data to receivers. |
+| [`composite_component.py`](components/composite_component.py) | `CompositeComponent`: combine a storage, a distributor and a requester into one component with mount paths. |
 
 ## Note on the library
 

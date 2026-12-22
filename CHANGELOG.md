@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## Unreleased
+
+- `CompositeComponent` in the new package `soil.composition`: mounts several components at separate paths (e.g. `root/comp1`) and combines them
+  into one observable storage, so that a single peer can be connected. It proxies all interactions by adjusting paths:
+  data, requests, deletions and subscription rules from the peer are routed to the components (with the prefix removed),
+  and data, requests and subscriptions of the components are sent to the peer with the mount path prepended.
+  `mount(..., filtered=False)` sends the data of a component to the peer regardless of the peer's subscription (e.g. telemetry),
+  and `resubscribe()` repeats the subscriptions of mounted subscribers after the connection to the peer was replaced.
+- `Requester` and `Subscriber` in `soil.components`: roles of components that request data from an injected `Provider`,
+  or subscribe to an injected `Observable`, analogous to `Distributor`.
+
 ## 1.2.1
 
 - `ReconnectingConnection.onOpen()` registers a callback which is executed for every new connection,
